@@ -48,7 +48,7 @@ class TMDBSQLiteProcessor:
             
             # Tabla principal de películas
             cursor.execute('''
-                CREATE TABLE IF NOT EXISTS movies (
+                CREATE TABLE IF NOT EXISTS raw_movies (
                     id INTEGER PRIMARY KEY,
                     adult BOOLEAN NOT NULL,
                     original_title TEXT NOT NULL,
@@ -62,22 +62,22 @@ class TMDBSQLiteProcessor:
             # Índices para mejorar performance
             cursor.execute('''
                 CREATE INDEX IF NOT EXISTS idx_movies_popularity 
-                ON movies(popularity DESC)
+                ON raw_movies(popularity DESC)
             ''')
             
             cursor.execute('''
                 CREATE INDEX IF NOT EXISTS idx_movies_adult 
-                ON movies(adult)
+                ON raw_movies(adult)
             ''')
             
             cursor.execute('''
                 CREATE INDEX IF NOT EXISTS idx_movies_video 
-                ON movies(video)
+                ON raw_movies(video)
             ''')
             
             cursor.execute('''
                 CREATE INDEX IF NOT EXISTS idx_movies_title 
-                ON movies(original_title)
+                ON raw_movies(original_title)
             ''')
             
             # Tabla para tracking de archivos procesados
@@ -233,7 +233,7 @@ class TMDBSQLiteProcessor:
         try:
             cursor = self.conn.cursor()
             cursor.executemany('''
-                INSERT OR REPLACE INTO movies 
+                INSERT OR REPLACE INTO raw_movies 
                 (id, adult, original_title, popularity, video, updated_at)
                 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ''', batch)
@@ -262,19 +262,19 @@ class TMDBSQLiteProcessor:
         cursor = self.conn.cursor()
         
         # Estadísticas básicas
-        cursor.execute('SELECT COUNT(*) FROM movies')
+        cursor.execute('SELECT COUNT(*) FROM raw_movies')
         total_movies = cursor.fetchone()[0]
         
-        cursor.execute('SELECT COUNT(*) FROM movies WHERE adult = 0')
+        cursor.execute('SELECT COUNT(*) FROM raw_movies WHERE adult = 0')
         non_adult_movies = cursor.fetchone()[0]
         
-        cursor.execute('SELECT COUNT(*) FROM movies WHERE video = 0')
+        cursor.execute('SELECT COUNT(*) FROM raw_movies WHERE video = 0')
         theatrical_movies = cursor.fetchone()[0]
         
-        cursor.execute('SELECT AVG(popularity) FROM movies')
+        cursor.execute('SELECT AVG(popularity) FROM raw_movies')
         avg_popularity = cursor.fetchone()[0]
         
-        cursor.execute('SELECT MAX(popularity) FROM movies')
+        cursor.execute('SELECT MAX(popularity) FROM raw_movies')
         max_popularity = cursor.fetchone()[0]
         
         cursor.execute('SELECT COUNT(*) FROM processed_files')
@@ -317,7 +317,7 @@ class TMDBSQLiteProcessor:
         
         query = f'''
             SELECT id, adult, original_title, popularity, video
-            FROM movies 
+            FROM raw_movies 
             {where_clause}
             ORDER BY popularity DESC 
             LIMIT ?
@@ -333,44 +333,4 @@ class TMDBSQLiteProcessor:
         """Cierra la conexión a la base de datos"""
         if self.conn:
             self.conn.close()
-            logger.info("Conexión cerrada")
-
-def main():
-    """Función principal del script"""
-    processor = TMDBSQLiteProcessor('tmdb_movies.db')
-    
-    try:
-        # Conectar y preparar base de datos
-        processor.connect_db()
-        processor.create_tables()
-        
-        # Directorio con archivos de export
-        export_dir = 'exports'  # Cambia por tu directorio
-        
-        if not os.path.exists(export_dir):
-            logger.error(f"Directorio {export_dir} no existe")
-            logger.info("Crea el directorio y coloca los archivos de export de TMDB ahí")
-            return
-        
-        # Procesar todos los archivos JSON en el directorio
-        json_files = [f for f in os.listdir(export_dir) 
-                     if f.endswith('.json') or f.endswith('.json.gz')]
-        
-        if not json_files:
-            logger.warning(f"No se encontraron archivos JSON en {export_dir}")
-            return
-        
-        logger.info(f"Encontrados {len(json_files)} archivos para procesar")
-        
-        for json_file in sorted(json_files):
-            file_path = os.path.join(export_dir, json_file)
-            processor.process_json_file(file_path)        
-        
-    except Exception as e:
-        logger.error(f"Error en el proceso principal: {e}")
-    
-    finally:
-        processor.close()
-
-if __name__ == "__main__":
-    main()
+            logger.info("Conexión cerrada")    

@@ -452,47 +452,4 @@ class TMDBEnricher:
         """Cierra conexión a la base de datos"""
         if self.conn:
             self.conn.close()
-
-def main():
-    """Función principal"""
-    load_dotenv()    
-    API_KEY = os.getenv("TOKEN")
-    DB_PATH = "tmdb_movies.db"
-    RATE_LIMIT = 0.25  # 4 requests por segundo (límite de TMDB)
-    BATCH_SIZE = 50    # Tamaño del lote para commits
-    
-    enricher = TMDBEnricher(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE)
-    
-    try:
-        enricher.connect_db()
-        enricher.create_enriched_table()
-        
-        # Mostrar estadísticas iniciales
-        initial_stats = enricher.get_enrichment_stats()
-        logger.info("\n📊 ESTADÍSTICAS INICIALES:")
-        logger.info(f"Películas raw: {initial_stats['total_raw_movies']:,}")
-        logger.info(f"Películas enriquecidas: {initial_stats['total_enriched']:,}")
-        logger.info(f"Completado: {initial_stats['completion_rate']:.1f}%")
-        
-        # Procesar todas las películas pendientes
-        # Para procesar solo una cantidad limitada, usar: limit=1000
-        enricher.enrich_all_movies(limit=None)
-        
-        # Estadísticas finales
-        final_stats = enricher.get_enrichment_stats()
-        logger.info("\n📊 ESTADÍSTICAS FINALES:")
-        logger.info(f"Películas enriquecidas: {final_stats['total_enriched']:,}")
-        logger.info(f"Completado: {final_stats['completion_rate']:.1f}%")
-        logger.info(f"Con datos de revenue: {final_stats['movies_with_revenue']:,}")
-        logger.info(f"Con runtime: {final_stats['movies_with_runtime']:,}")
-        logger.info(f"Rating promedio: {final_stats['average_rating']}/10")
-        
-    except KeyboardInterrupt:
-        logger.info("\n⏸️ Proceso interrumpido por el usuario")
-    except Exception as e:
-        logger.error(f"Error en proceso principal: {e}")
-    finally:
-        enricher.close()
-
-if __name__ == "__main__":
-    main()
+            
