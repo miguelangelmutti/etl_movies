@@ -2,9 +2,10 @@
 exports/*
 !exports/.gitkeep
 
-# Exclude all contents of exports/ but keep the folder
+# Exclude all contents of database/ but keep the folder
 database/*
 !database/.gitkeep
+database/*.db
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -140,3 +141,4 @@ cython_debug/
 
 # VS Code settings
 .vscode/
+
