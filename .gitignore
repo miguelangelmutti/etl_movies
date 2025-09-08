@@ -2,6 +2,10 @@
 exports/*
 !exports/.gitkeep
 
+# Exclude all contents of exports/ but keep the folder
+database/*
+!database/.gitkeep
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
