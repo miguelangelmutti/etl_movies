@@ -277,6 +277,42 @@ class TMDBEnricher:
             logger.error(f"Error insertando película {movie_data.get('id')}: {e}")
             raise
     
+    def create_credits_table(self):
+        """Crea la tabla para almacenar cast y directores de cada película"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS movie_credits (
+                    movie_id INTEGER PRIMARY KEY,
+                    cast TEXT,
+                    directors TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            self.conn.commit()
+            logger.info("Tabla movie_credits creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla movie_credits: {e}")
+            raise
+
+    def insert_movie_credits(self, movie_id: int, cast: list, directors: list):
+        """Inserta o actualiza los créditos de una película"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                INSERT INTO movie_credits (movie_id, cast, directors)
+                VALUES (?, ?, ?)
+                ON CONFLICT(movie_id) DO UPDATE SET
+                    cast=excluded.cast,
+                    directors=excluded.directors,
+                    created_at=CURRENT_TIMESTAMP
+            ''', (movie_id, json.dumps(cast, ensure_ascii=False), json.dumps(directors, ensure_ascii=False)))
+            self.conn.commit()
+            logger.info(f"Créditos insertados para película {movie_id}")
+        except Exception as e:
+            logger.error(f"Error insertando créditos para película {movie_id}: {e}")
+            raise
+    
     def process_batch(self, movies_batch: List[tuple]) -> Dict[str, int]:
         """
         Procesa un lote de películas
@@ -452,4 +488,56 @@ class TMDBEnricher:
         """Cierra conexión a la base de datos"""
         if self.conn:
             self.conn.close()
+    
+    def get_movie_credits(self, movie_id: int) -> (list, list):
+        """
+        Obtiene los actores y directores de una película desde la API de TMDb.
+        Devuelve el JSON completo de cast y directores (lista de dicts), no solo los nombres.
+        
+        Args:
+            movie_id: ID de la película en TMDb
             
+        Returns:
+            Tuple (cast, directors):
+                cast: lista de dicts de actores
+                directors: lista de dicts de directores
+        """
+        try:
+            url = f"{self.base_url}/movie/{movie_id}/credits"
+            params = {"api_key": self.api_key}
+            response = requests.get(url, headers=self.headers, params=params)
+            if response.status_code == 200:
+                data = response.json()
+                cast = data.get('cast', [])
+                directors = [member for member in data.get('crew', []) if member.get('job') == 'Director']
+                return cast, directors
+            elif response.status_code == 404:
+                logger.warning(f"Película {movie_id} no encontrada (404)")
+                return [], []
+            elif response.status_code == 429:
+                logger.warning("Rate limit alcanzado, esperando...")
+                time.sleep(2)
+                return self.get_movie_credits(movie_id)  # Reintentar
+            else:
+                logger.warning(f"Error {response.status_code} para película {movie_id}")
+                return [], []
+        except Exception as e:
+            logger.error(f"Error fetching créditos de película {movie_id}: {e}")
+            return [], []
+    
+    def enrich_credits_for_movies_with_budget(self):
+        """
+        Obtiene todas las películas con budget > 0 y enriquece la tabla movie_credits
+        con cast y directores usando la API de TMDb.
+        """
+        cursor = self.conn.cursor()
+        cursor.execute('SELECT id FROM movies WHERE budget > 0')
+        movie_ids = [row[0] for row in cursor.fetchall()]
+        logger.info(f"Procesando créditos para {len(movie_ids)} películas con budget...")
+        for movie_id in movie_ids:
+            try:
+                cast, directors = self.get_movie_credits(movie_id)
+                self.insert_movie_credits(movie_id, cast, directors)
+                time.sleep(self.rate_limit)
+            except Exception as e:
+                logger.error(f"Error procesando créditos para película {movie_id}: {e}")

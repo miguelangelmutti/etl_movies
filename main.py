@@ -1,4 +1,5 @@
 import os
+import sys
 import logging
 from ingestion.ingestion_tmdb import TMDBSQLiteProcessor
 from transform.transformacion_tmdb import TMDBEnricher
@@ -46,8 +47,12 @@ def transform_tmdb(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE):
     enricher = TMDBEnricher(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE)
     
     try:
+        #enricher.connect_db()
+        #enricher.create_enriched_table()
         enricher.connect_db()
-        enricher.create_enriched_table()
+        #enricher.create_credits_table()
+        enricher.enrich_credits_for_movies_with_budget()
+
         
         # Mostrar estadísticas iniciales
         initial_stats = enricher.get_enrichment_stats()
@@ -77,7 +82,7 @@ def transform_tmdb(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE):
         enricher.close()
 
 if __name__ == "__main__":
-
+    sys.stdout.reconfigure(encoding='utf-8')
     # Configurar logging
     logging.basicConfig(
         level=logging.INFO,
@@ -98,5 +103,5 @@ if __name__ == "__main__":
     RATE_LIMIT = 0.25  # 4 requests por segundo (límite de TMDB)
     BATCH_SIZE = 50    # Tamaño del lote para commits
 
-    ingestation_tmdb(DB_PATH, EXPORTS_PATH)
+    #ingestation_tmdb(DB_PATH, EXPORTS_PATH)
     transform_tmdb(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE)
