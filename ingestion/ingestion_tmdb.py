@@ -2,7 +2,7 @@ import sqlite3
 import json
 import os
 import gzip
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 from typing import List, Dict, Any, Optional
 import requests
@@ -20,18 +20,54 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 class TMDBSQLiteProcessor:
-    def __init__(self, db_path: str = 'tmdb_movies.db', exports_dir: str = 'exports'):
+    def __init__(self,api_key: str, db_path: str = 'tmdb_movies.db', exports_dir: str = 'exports'):
         """
         Inicializa el procesador de exports de TMDB
         
         Args:
             db_path: Ruta del archivo de base de datos SQLite
         """
+        self.api_key = api_key
         self.db_path = db_path
         self.exports_dir = exports_dir
         self.conn = None
         self.processed_count = 0
         self.error_count = 0
+    
+    def get_json_from_tmdb_and_save(self) -> Optional[Dict[str, Any]]:
+        """
+        Realiza una petición GET a la API de TMDB y devuelve el JSON
+        
+        Args:
+            endpoint: Endpoint de la API (e.g. '/movie/550')
+            params: Parámetros adicionales para la petición
+            
+        Returns:
+            Diccionario con la respuesta JSON o None si hay error
+        """
+        base_url = "https://api.themoviedb.org/3"
+        headers = {
+            'accept': 'application/json',
+            'Authorization': f'Bearer {self.api_key}'
+        }
+        
+        try:    
+            ayer = datetime.today() - timedelta(days=1)
+            fecha = ayer.strftime("%m_%d_%Y")
+            template = "movie_ids_MM_DD_YYYY.json.gz"
+            filename = template.replace("MM_DD_YYYY", fecha)
+            url = f"https://files.tmdb.org/p/exports/{filename}"
+            r = requests.get(url=url,headers=headers)
+            # Verificar si la solicitud fue exitosa 
+            if r.status_code == 200:
+                logger.info("Datos obtenidos correctamente")
+                with open(os.path.join(self.exports_dir,filename), "wb") as f:
+                    f.write(r.content)
+                    logger.info(f"guardados en : {os.path.join(self.exports_dir,filename)}")
+                
+        except Exception as e:
+            logger.error(f"Excepción en petición a {endpoint}: {e}")
+            return None
         
     def connect_db(self):
         """Establece conexión con la base de datos"""
@@ -345,27 +381,24 @@ class TMDBSQLiteProcessor:
             # Conectar y preparar base de datos
             self.connect_db()
             self.create_tables()
-            
-            # Directorio con archivos de export
-            export_dir = 'exports'  # Cambia por tu directorio
-            
-            if not os.path.exists(export_dir):
-                logger.error(f"Directorio {export_dir} no existe")
+                                                
+            if not os.path.exists(self.exports_dir):
+                logger.error(f"Directorio {self.exports_dir} no existe")
                 logger.info("Crea el directorio y coloca los archivos de export de TMDB ahí")
                 return
             
             # Procesar todos los archivos JSON en el directorio
-            json_files = [f for f in os.listdir(export_dir) 
+            json_files = [f for f in os.listdir(self.exports_dir) 
                         if f.endswith('.json') or f.endswith('.json.gz')]
             
             if not json_files:
-                logger.warning(f"No se encontraron archivos JSON en {export_dir}")
+                logger.warning(f"No se encontraron archivos JSON en {self.exports_dir}")
                 return
             
             logger.info(f"Encontrados {len(json_files)} archivos para procesar")
             
             for json_file in sorted(json_files):
-                file_path = os.path.join(export_dir, json_file)
+                file_path = os.path.join(self.exports_dir, json_file)
                 self.process_json_file(file_path)        
             
         except Exception as e:

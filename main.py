@@ -29,8 +29,9 @@ if __name__ == "__main__":
     BATCH_SIZE = 50    # Tamaño del lote para commits
     
     # Ejecutar ingesta y enriquecimiento
-    ingestador = TMDBSQLiteProcessor(DB_PATH,EXPORTS_PATH)
-    ingestador.ingestation_tmdb()
+    ingestador = TMDBSQLiteProcessor(API_KEY, DB_PATH,EXPORTS_PATH)
+    ingestador.get_json_from_tmdb_and_save()
+    #ingestador.ingestation_tmdb()
 
-    enricher = TMDBEnricher(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE)
-    enricher.enrich_tmdb()
+    #enricher = TMDBEnricher(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE)
+    #enricher.enrich_tmdb()
