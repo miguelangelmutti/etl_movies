@@ -3,6 +3,7 @@ import sys
 import logging
 from ingestion.ingestion_tmdb import TMDBSQLiteProcessor, TMDBEnricher
 from dotenv import load_dotenv
+from config import DB_PATH, EXPORTS_PATH, RATE_LIMIT, BATCH_SIZE, API_KEY
 
 
 
@@ -19,15 +20,6 @@ if __name__ == "__main__":
     )
     logger = logging.getLogger(__name__)
 
-    # Cargar variables de entorno
-    load_dotenv()
-
-    DB_PATH = os.path.join(os.path.dirname(__file__), 'database', 'tmdb_movies.db')    
-    EXPORTS_PATH = os.path.join(os.path.dirname(__file__), 'exports')
-    API_KEY = os.getenv("TOKEN")
-    RATE_LIMIT = 0.25  # 4 requests por segundo (límite de TMDB)
-    BATCH_SIZE = 50    # Tamaño del lote para commits
-    
     # Ejecutar ingesta y enriquecimiento
     ingestador = TMDBSQLiteProcessor(API_KEY, DB_PATH,EXPORTS_PATH)
     ingestador.get_json_from_tmdb_and_save()
