@@ -1,68 +1,10 @@
 import os
 import sys
 import logging
-from ingestion.ingestion_tmdb import TMDBSQLiteProcessor
-from transform.transformacion_tmdb import TMDBEnricher
+from ingestion.ingestion_tmdb import TMDBSQLiteProcessor, TMDBEnricher
 from dotenv import load_dotenv
 
-def ingestation_tmdb(path_to_db, export_dir):
-    """Función principal para la ingesta de datos de TMDB"""
-    processor = TMDBSQLiteProcessor(path_to_db)
-    
-    try:
-        # Conectar y preparar base de datos
-        processor.connect_db()
-        processor.create_tables()
-        
-        # Directorio con archivos de export
-        export_dir = 'exports'  # Cambia por tu directorio
-        
-        if not os.path.exists(export_dir):
-            logger.error(f"Directorio {export_dir} no existe")
-            logger.info("Crea el directorio y coloca los archivos de export de TMDB ahí")
-            return
-        
-        # Procesar todos los archivos JSON en el directorio
-        json_files = [f for f in os.listdir(export_dir) 
-                     if f.endswith('.json') or f.endswith('.json.gz')]
-        
-        if not json_files:
-            logger.warning(f"No se encontraron archivos JSON en {export_dir}")
-            return
-        
-        logger.info(f"Encontrados {len(json_files)} archivos para procesar")
-        
-        for json_file in sorted(json_files):
-            file_path = os.path.join(export_dir, json_file)
-            processor.process_json_file(file_path)        
-        
-    except Exception as e:
-        logger.error(f"Error en el proceso principal: {e}")
-    
-    finally:
-        processor.close()
 
-def transform_tmdb(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE):
-  
-    enricher = TMDBEnricher(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE)
-    
-    try:
-        #enricher.connect_db()
-        #enricher.create_enriched_table()
-        enricher.connect_db()
-        #enricher.create_credits_table()
-        #enricher.enrich_credits_for_movies_with_budget()
-        #enricher.create_persons_raw_table()
-        #enricher.create_persons_table()
-        enricher.fetch_and_insert_persons()
-
-                
-    except KeyboardInterrupt:
-        logger.info("\n Proceso interrumpido por el usuario")
-    except Exception as e:
-        logger.error(f"Error en proceso principal: {e}")
-    finally:
-        enricher.close()
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding='utf-8')
@@ -85,6 +27,10 @@ if __name__ == "__main__":
     API_KEY = os.getenv("TOKEN")
     RATE_LIMIT = 0.25  # 4 requests por segundo (límite de TMDB)
     BATCH_SIZE = 50    # Tamaño del lote para commits
+    
+    # Ejecutar ingesta y enriquecimiento
+    ingestador = TMDBSQLiteProcessor(DB_PATH,EXPORTS_PATH)
+    ingestador.ingestation_tmdb()
 
-    #ingestation_tmdb(DB_PATH, EXPORTS_PATH)
-    transform_tmdb(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE)
+    enricher = TMDBEnricher(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE)
+    enricher.enrich_tmdb()

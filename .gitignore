@@ -1,3 +1,6 @@
+#Exclude bakcup folder 
+bup 
+
 # Exclude all contents of exports/ but keep the folder
 exports/*
 !exports/.gitkeep
