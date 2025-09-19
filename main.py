@@ -51,31 +51,14 @@ def transform_tmdb(API_KEY, DB_PATH, RATE_LIMIT, BATCH_SIZE):
         #enricher.create_enriched_table()
         enricher.connect_db()
         #enricher.create_credits_table()
-        enricher.enrich_credits_for_movies_with_budget()
+        #enricher.enrich_credits_for_movies_with_budget()
+        #enricher.create_persons_raw_table()
+        #enricher.create_persons_table()
+        enricher.fetch_and_insert_persons()
 
-        
-        # Mostrar estadísticas iniciales
-        initial_stats = enricher.get_enrichment_stats()
-        logger.info("\n📊 ESTADÍSTICAS INICIALES:")
-        logger.info(f"Películas raw: {initial_stats['total_raw_movies']:,}")
-        logger.info(f"Películas enriquecidas: {initial_stats['total_enriched']:,}")
-        logger.info(f"Completado: {initial_stats['completion_rate']:.1f}%")
-        
-        # Procesar todas las películas pendientes
-        # Para procesar solo una cantidad limitada, usar: limit=1000
-        enricher.enrich_all_movies(limit=None)
-        
-        # Estadísticas finales
-        final_stats = enricher.get_enrichment_stats()
-        logger.info("\n📊 ESTADÍSTICAS FINALES:")
-        logger.info(f"Películas enriquecidas: {final_stats['total_enriched']:,}")
-        logger.info(f"Completado: {final_stats['completion_rate']:.1f}%")
-        logger.info(f"Con datos de revenue: {final_stats['movies_with_revenue']:,}")
-        logger.info(f"Con runtime: {final_stats['movies_with_runtime']:,}")
-        logger.info(f"Rating promedio: {final_stats['average_rating']}/10")
-        
+                
     except KeyboardInterrupt:
-        logger.info("\n⏸️ Proceso interrumpido por el usuario")
+        logger.info("\n Proceso interrumpido por el usuario")
     except Exception as e:
         logger.error(f"Error en proceso principal: {e}")
     finally:

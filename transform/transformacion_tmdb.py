@@ -313,6 +313,64 @@ class TMDBEnricher:
             logger.error(f"Error insertando créditos para película {movie_id}: {e}")
             raise
     
+    def create_persons_raw_table(self):
+        """
+        Crea la tabla persons_raw a partir de los ids y nombres únicos de actores y directores en movie_credits.
+        """
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS persons_raw AS
+                WITH persons_raw AS (
+                    SELECT DISTINCT actores.value ->> 'id' AS actor_id,
+                                    actores.value ->> 'name' AS actor,
+                                    actores.value ->> 'known_for_department' AS known_for_department
+                    FROM movie_credits mc, json_each(mc.cast) AS actores
+                    UNION ALL
+                    SELECT DISTINCT actores.value ->> 'id' AS actor_id,
+                                    actores.value ->> 'name' AS actor,
+                                    actores.value ->> 'known_for_department' AS known_for_department
+                    FROM movie_credits mc, json_each(mc.directors) AS actores
+                )
+                SELECT DISTINCT actor_id AS person_id, actor AS name, known_for_department
+                FROM persons_raw
+            ''')
+            self.conn.commit()
+            logger.info("Tabla persons_raw creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla persons_raw: {e}")
+            raise
+
+    def create_persons_table(self):
+        """
+        Crea la tabla persons con los campos detallados para almacenar información de personas desde la API de TMDb.
+        """
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS persons (
+                    id INTEGER PRIMARY KEY,
+                    name TEXT,
+                    known_for_department TEXT,
+                    biography TEXT,
+                    birthday TEXT,
+                    deathday TEXT,
+                    gender INTEGER,
+                    homepage TEXT,
+                    imdb_id TEXT,
+                    place_of_birth TEXT,
+                    popularity REAL,
+                    profile_path TEXT,
+                    adult BOOLEAN,
+                    also_known_as TEXT
+                )
+            ''')
+            self.conn.commit()
+            logger.info("Tabla persons creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla persons: {e}")
+            raise
+
     def process_batch(self, movies_batch: List[tuple]) -> Dict[str, int]:
         """
         Procesa un lote de películas
@@ -541,3 +599,78 @@ class TMDBEnricher:
                 time.sleep(self.rate_limit)
             except Exception as e:
                 logger.error(f"Error procesando créditos para película {movie_id}: {e}")
+    
+    def fetch_and_insert_persons(self):
+        """
+        Consulta la API de TMDb por cada persona en persons_raw e inserta los datos en la tabla persons.
+        """
+        cursor = self.conn.cursor()
+        cursor.execute('SELECT person_id FROM persons_raw pr left join persons p on pr.person_id = p.id WHERE p.id is null')
+        person_ids = [row[0] for row in cursor.fetchall()]
+        logger.info(f"Procesando información de {len(person_ids)} personas desde TMDb...")
+        for person_id in person_ids:
+            try:
+                url = f"{self.base_url}/person/{person_id}"
+                params = {"api_key": self.api_key}
+                response = requests.get(url, headers=self.headers, params=params)
+                if response.status_code == 200:
+                    data = response.json()
+                    # Insertar en tabla persons
+                    self.insert_person(data)
+                elif response.status_code == 404:
+                    logger.warning(f"Persona {person_id} no encontrada (404)")
+                elif response.status_code == 429:
+                    logger.warning("Rate limit alcanzado, esperando...")
+                    time.sleep(2)
+                    continue  # Reintentar en el siguiente ciclo
+                else:
+                    logger.warning(f"Error {response.status_code} para persona {person_id}")
+                time.sleep(self.rate_limit)
+            except Exception as e:
+                logger.error(f"Error procesando persona {person_id}: {e}")
+
+    def insert_person(self, data: dict):
+        """
+        Inserta o actualiza una persona en la tabla persons.
+        """
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                INSERT INTO persons (
+                    id, name, known_for_department, biography, birthday, deathday, gender, homepage, imdb_id, place_of_birth, popularity, profile_path, adult, also_known_as
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    name=excluded.name,
+                    known_for_department=excluded.known_for_department,
+                    biography=excluded.biography,
+                    birthday=excluded.birthday,
+                    deathday=excluded.deathday,
+                    gender=excluded.gender,
+                    homepage=excluded.homepage,
+                    imdb_id=excluded.imdb_id,
+                    place_of_birth=excluded.place_of_birth,
+                    popularity=excluded.popularity,
+                    profile_path=excluded.profile_path,
+                    adult=excluded.adult,
+                    also_known_as=excluded.also_known_as
+            ''', (
+                data.get('id'),
+                data.get('name'),
+                data.get('known_for_department'),
+                data.get('biography'),
+                data.get('birthday'),
+                data.get('deathday'),
+                data.get('gender'),
+                data.get('homepage'),
+                data.get('imdb_id'),
+                data.get('place_of_birth'),
+                data.get('popularity'),
+                data.get('profile_path'),
+                data.get('adult'),
+                json.dumps(data.get('also_known_as', []), ensure_ascii=False)
+            ))
+            self.conn.commit()
+            logger.info(f"Persona {data.get('id')} insertada/actualizada")
+        except Exception as e:
+            logger.error(f"Error insertando persona {data.get('id')}: {e}")
+            raise
