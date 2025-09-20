@@ -407,6 +407,60 @@ class TMDBSQLiteProcessor:
         finally:
             self.close()
 
+    def incremental_insert_from_latest_json(self):
+        """
+        Inserta de forma incremental los IDs nuevos del último archivo NDJSON descargado en exports_dir a la tabla raw_movies.
+        Soporta archivos .json y .json.gz, pero espera NDJSON (una película por línea).
+        """
+        files = [f for f in os.listdir(self.exports_dir) if f.endswith('.json') or f.endswith('.json.gz')]
+        if not files:
+            logger.info("No hay archivos JSON en exports.")
+            return
+        latest_file = max(files, key=lambda f: os.path.getmtime(os.path.join(self.exports_dir, f)))
+        latest_path = os.path.join(self.exports_dir, latest_file)        
+
+        # Leer NDJSON línea por línea
+        open_func = gzip.open if latest_file.endswith('.gz') else open
+        data = []
+        try:
+            #self.process_json_file(latest_path)
+            with open_func(latest_path, 'rt', encoding='utf-8') as f:
+                for line in f:
+                    line = line.strip()
+                    if line.strip():
+                        try:
+                            data.append(json.loads(line))
+                        except json.JSONDecodeError as e:
+                            logger.warning(f"Error JSON en línea: {e}")
+        except Exception as e:
+            logger.error(f"Error leyendo archivo {latest_path}: {e}")
+            return
+
+        # Extraer IDs
+        ids_in_json = {item['id'] for item in data if 'id' in item}
+
+        # Consultar IDs existentes en raw_movies
+        cursor = self.conn.cursor()
+        cursor.execute('SELECT id FROM raw_movies')
+        ids_in_db = {row[0] for row in cursor.fetchall()}
+
+        # Filtrar nuevos IDs
+        new_ids = ids_in_json - ids_in_db
+        logger.info(f"Nuevos IDs a insertar: {len(new_ids)}")
+
+        # Insertar nuevos registros (adapta según estructura de raw_movies)
+        batch = []
+        for item in data:
+            if item.get('id') in new_ids:
+                if self.validate_movie_data(item):
+                    batch.append(self.extract_movie_fields(item))
+        if batch:
+            self.insert_batch(batch)
+            logger.info(f"Insertados {len(batch)} nuevos registros en raw_movies.")
+        else:
+            logger.info("No hay registros nuevos válidos para insertar.")
+
+# ...existing code...
 
 class TMDBEnricher:
     def __init__(self, api_key: str, db_path: str = 'tmdb_movies.db', 
