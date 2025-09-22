@@ -373,39 +373,6 @@ class TMDBSQLiteProcessor:
         if self.conn:
             self.conn.close()
             logger.info("Conexión cerrada")
-    
-    def ingestation_tmdb(self):
-        """Función principal para la ingesta de datos de TMDB"""        
-    
-        try:
-            # Conectar y preparar base de datos
-            self.connect_db()
-            self.create_tables()
-                                                
-            if not os.path.exists(self.exports_dir):
-                logger.error(f"Directorio {self.exports_dir} no existe")
-                logger.info("Crea el directorio y coloca los archivos de export de TMDB ahí")
-                return
-            
-            # Procesar todos los archivos JSON en el directorio
-            json_files = [f for f in os.listdir(self.exports_dir) 
-                        if f.endswith('.json') or f.endswith('.json.gz')]
-            
-            if not json_files:
-                logger.warning(f"No se encontraron archivos JSON en {self.exports_dir}")
-                return
-            
-            logger.info(f"Encontrados {len(json_files)} archivos para procesar")
-            
-            for json_file in sorted(json_files):
-                file_path = os.path.join(self.exports_dir, json_file)
-                self.process_json_file(file_path)        
-            
-        except Exception as e:
-            logger.error(f"Error en el proceso principal: {e}")
-        
-        finally:
-            self.close()
 
     def incremental_insert_from_latest_json(self):
         """
@@ -417,7 +384,11 @@ class TMDBSQLiteProcessor:
             logger.info("No hay archivos JSON en exports.")
             return
         latest_file = max(files, key=lambda f: os.path.getmtime(os.path.join(self.exports_dir, f)))
-        latest_path = os.path.join(self.exports_dir, latest_file)        
+        latest_path = self.get_lastest_filepath()
+
+        if self.file_already_processed(latest_file):
+            logger.info(f"Archivo {latest_file} ya fue procesado anteriormente")
+            return
 
         # Leer NDJSON línea por línea
         open_func = gzip.open if latest_file.endswith('.gz') else open
@@ -457,10 +428,33 @@ class TMDBSQLiteProcessor:
         if batch:
             self.insert_batch(batch)
             logger.info(f"Insertados {len(batch)} nuevos registros en raw_movies.")
+            self.mark_file_as_processed(latest_file, len(data), os.path.getsize(latest_path), 0)
         else:
             logger.info("No hay registros nuevos válidos para insertar.")
 
-# ...existing code...
+    def ingestation_tmdb(self):
+        """Función principal para la ingesta de datos de TMDB"""        
+    
+        try:
+            # Conectar y preparar base de datos
+            self.connect_db()
+            self.create_tables()
+                                                
+            if not os.path.exists(self.exports_dir):
+                logger.error(f"Directorio {self.exports_dir} no existe")
+                logger.info("Creando el directorio y coloca los archivos de export de TMDB ahí...")
+                self.get_json_from_tmdb_and_save()
+                                        
+            # Procesar el archivo más reciente
+            self.incremental_insert_from_latest_json()
+            
+            
+        except Exception as e:
+            logger.error(f"Error en el proceso principal: {e}")
+        
+        finally:
+            self.close()
+
 
 class TMDBEnricher:
     def __init__(self, api_key: str, db_path: str = 'tmdb_movies.db', 
@@ -859,7 +853,7 @@ class TMDBEnricher:
                 
             except Exception as e:
                 batch_stats['errors'] += 1
-                logger.error(f"❌ {movie_id}: {original_title} - {e}")
+                logger.error(f"{movie_id}: {original_title} - {e}")
         
         # Commit batch
         try:
