@@ -384,7 +384,7 @@ class TMDBSQLiteProcessor:
             logger.info("No hay archivos JSON en exports.")
             return
         latest_file = max(files, key=lambda f: os.path.getmtime(os.path.join(self.exports_dir, f)))
-        latest_path = self.get_lastest_filepath()
+        latest_path = os.path.join(self.exports_dir, latest_file)
 
         if self.file_already_processed(latest_file):
             logger.info(f"Archivo {latest_file} ya fue procesado anteriormente")
@@ -754,6 +754,7 @@ class TMDBEnricher:
         """
         try:
             cursor = self.conn.cursor()
+            cursor.execute('DROP TABLE IF EXISTS persons_raw')
             cursor.execute('''
                 CREATE TABLE IF NOT EXISTS persons_raw AS
                 WITH persons_raw AS (
@@ -883,7 +884,7 @@ class TMDBEnricher:
             logger.info(" No hay películas pendientes para procesar")
             return
         
-        logger.info(f"📊 {total_pending:,} películas pendientes")
+        logger.info(f"{total_pending:,} películas pendientes")
         
         # Registrar inicio del batch
         cursor = self.conn.cursor()
@@ -912,7 +913,7 @@ class TMDBEnricher:
             batch_num = (i // self.batch_size) + 1
             total_batches = (len(pending_movies) + self.batch_size - 1) // self.batch_size
             
-            logger.info(f"🔄 Procesando lote {batch_num}/{total_batches} ({len(batch)} películas)...")
+            logger.info(f"Procesando lote {batch_num}/{total_batches} ({len(batch)} películas)...")
             
             batch_stats = self.process_batch(batch)
             
@@ -926,7 +927,7 @@ class TMDBEnricher:
             estimated_total = elapsed / progress * 100 if progress > 0 else None
             eta = estimated_total - elapsed if estimated_total else None
             
-            logger.info(f"📈 Progreso: {progress:.1f}% - "
+            logger.info(f"Progreso: {progress:.1f}% - "
                        f"Procesadas: {total_processed:,} - "
                        f"Errores: {total_errors} - "
                        f"Omitidas: {total_skipped} - "
@@ -1024,7 +1025,13 @@ class TMDBEnricher:
         con cast y directores usando la API de TMDb.
         """
         cursor = self.conn.cursor()
-        cursor.execute('SELECT id FROM movies WHERE budget > 0')
+        cursor.execute("""SELECT id 
+                            FROM movies m
+                            left join movie_credits mc 
+                                on m.id = mc.movie_id 
+                            WHERE m.budget > 0
+                            and mc.movie_id is null
+                                where mc.movie_id is null""")
         movie_ids = [row[0] for row in cursor.fetchall()]
         logger.info(f"Procesando créditos para {len(movie_ids)} películas con budget...")
         for movie_id in movie_ids:
