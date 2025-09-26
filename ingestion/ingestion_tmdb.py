@@ -1030,8 +1030,7 @@ class TMDBEnricher:
                             left join movie_credits mc 
                                 on m.id = mc.movie_id 
                             WHERE m.budget > 0
-                            and mc.movie_id is null
-                                where mc.movie_id is null""")
+                            and mc.movie_id is null""")
         movie_ids = [row[0] for row in cursor.fetchall()]
         logger.info(f"Procesando créditos para {len(movie_ids)} películas con budget...")
         for movie_id in movie_ids:
