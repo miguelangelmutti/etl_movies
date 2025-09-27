@@ -754,6 +754,21 @@ class TMDBEnricher:
         """
         try:
             cursor = self.conn.cursor()
+            cursor.execute('DROP TABLE IF EXISTS movie_person')
+            cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS movie_person AS
+                    WITH movie_persons_raw AS (
+                        SELECT DISTINCT mc.movie_id,
+                                        actores.value ->> 'id' AS actor_id
+                        FROM movie_credits mc, json_each(mc.cast) AS actores
+                        UNION ALL
+                        SELECT DISTINCT mc.movie_id,
+                                        actores.value ->> 'id' AS actor_id                                        
+                        FROM movie_credits mc, json_each(mc.directors) AS actores
+                    )
+                    SELECT DISTINCT movie_id, actor_id AS person_id
+                    FROM movie_persons_raw
+                    ''')           
             cursor.execute('DROP TABLE IF EXISTS persons_raw')
             cursor.execute('''
                 CREATE TABLE IF NOT EXISTS persons_raw AS
@@ -770,7 +785,7 @@ class TMDBEnricher:
                 )
                 SELECT DISTINCT actor_id AS person_id, actor AS name, known_for_department
                 FROM persons_raw
-            ''')
+                ''')
             self.conn.commit()
             logger.info("Tabla persons_raw creada/verificada")
         except Exception as e:
