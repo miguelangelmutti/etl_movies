@@ -27,6 +27,42 @@ def check_duplicates(table, pk):
     conn.close()
     return duplicates
 
+def check_referential_integrity():
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+
+    # Verificar que todos los person_id en movie_person existen en persons
+    cursor.execute('''
+        SELECT mp.person_id
+        FROM movie_person mp
+        LEFT JOIN persons p ON mp.person_id = p.id
+        WHERE p.id IS NULL
+    ''')
+    missing_persons = cursor.fetchall()
+    if missing_persons:
+        logger.error(f"person_id en movie_person sin referencia en persons: {len(missing_persons)}")
+        for row in missing_persons:
+            logger.error(f"person_id faltante: {row[0]}")
+    else:
+        logger.info("Integridad referencial OK entre persons y movie_person.")
+
+    # Verificar que todos los movie_id en movie_person existen en movies
+    cursor.execute('''
+        SELECT mp.movie_id
+        FROM movie_person mp
+        LEFT JOIN movies m ON mp.movie_id = m.id
+        WHERE m.id IS NULL
+    ''')
+    missing_movies = cursor.fetchall()
+    if missing_movies:
+        logger.error(f"movie_id en movie_person sin referencia en movies: {len(missing_movies)}")
+        for row in missing_movies:
+            logger.error(f"movie_id faltante: {row[0]}")
+    else:
+        logger.info("Integridad referencial OK entre movies y movie_person.")
+
+    conn.close()
+
 tables = [
     ("movies", "id"),
     ("movie_credits", "movie_id"),
@@ -43,5 +79,9 @@ def check_all_tables():
         else:
             logger.info(f"No hay duplicados en {table} por {pk}.")
 
-if __name__ == "__main__":
+def run_quality_checks():
     check_all_tables()
+    check_referential_integrity()
+
+if __name__ == "__main__":
+    run_quality_checks()

@@ -730,6 +730,168 @@ class TMDBEnricher:
             logger.error(f"Error creando tabla movie_credits: {e}")
             raise
 
+    def drop_tables_if_exists(self,tables: List[str]):
+        """Elimina tablas si existen"""
+        try:
+            cursor = self.conn.cursor()
+            for table in tables:
+                cursor.execute(f'DROP TABLE IF EXISTS {table}')
+                logger.info(f"Tabla {table} eliminada si existía")
+            self.conn.commit()
+        except Exception as e:
+            logger.error(f"Error eliminando tablas: {e}")
+            raise
+    
+    def create_genres_table(self):
+        """Crea la tabla para almacenar géneros únicos"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS GENRES AS 
+                SELECT DISTINCT GENEROS.VALUE ->> 'id' AS GENERO_ID, GENEROS.VALUE ->> 'name' AS GENERO
+                FROM MOVIES M , JSON_EACH(M.GENRES) AS GENEROS 
+                WHERE BUDGET > 0
+            ''')
+            self.conn.commit()
+            logger.info("Tabla genres creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla genres: {e}")
+            raise
+
+    def create_movie_genres_table(self):
+        """Crea la tabla para almacenar los géneros de las películas"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS MOVIE_GENRES AS 
+                SELECT DISTINCT M.ID MOVIE_ID, GENEROS.VALUE ->> 'id'
+                FROM MOVIES M , JSON_EACH(M.GENRES) AS GENEROS 
+                WHERE BUDGET > 0
+            ''')
+            self.conn.commit()
+            logger.info("Tabla movie_genres creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla genres: {e}")
+            raise
+    # Funciones para COUNTRIES
+    def create_countries_table(self):
+        """Crea la tabla para almacenar países únicos"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS COUNTRIES AS 
+                SELECT DISTINCT PAISES.VALUE ->> 'iso_3166_1' AS PAIS_ID, 
+                            PAISES.VALUE ->> 'name' AS PAIS
+                FROM MOVIES M, JSON_EACH(M.production_countries) AS PAISES 
+                WHERE BUDGET > 0
+            ''')
+            self.conn.commit()
+            logger.info("Tabla countries creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla countries: {e}")
+            raise
+
+    def create_movie_countries_table(self):
+        """Crea la tabla para almacenar los países de las películas"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS MOVIE_COUNTRIES AS 
+                SELECT DISTINCT M.ID AS MOVIE_ID, 
+                            PAISES.VALUE ->> 'iso_3166_1' AS PAIS_ID
+                FROM MOVIES M, JSON_EACH(M.production_countries) AS PAISES 
+                WHERE BUDGET > 0
+            ''')
+            self.conn.commit()
+            logger.info("Tabla movie_countries creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla movie_countries: {e}")
+            raise
+
+    # Funciones para LANGUAGES
+    def create_languages_table(self):
+        """Crea la tabla para almacenar idiomas únicos"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS LANGUAGES AS 
+                SELECT DISTINCT LENGUAJES.VALUE ->> 'iso_639_1' AS LENGUAJE_ID, 
+                            LENGUAJES.VALUE ->> 'english_name' AS LENGUAJE
+                FROM MOVIES M, JSON_EACH(M.spoken_languages) AS LENGUAJES 
+                WHERE BUDGET > 0
+            ''')
+            self.conn.commit()
+            logger.info("Tabla languages creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla languages: {e}")
+            raise
+
+    def create_movie_languages_table(self):
+        """Crea la tabla para almacenar los idiomas de las películas"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS MOVIE_LANGUAJES AS 
+                SELECT DISTINCT M.ID AS MOVIE_ID, 
+                            LENGUAJES.VALUE ->> 'iso_639_1' AS LENGUAJE_ID
+                FROM MOVIES M, JSON_EACH(M.spoken_languages) AS LENGUAJES 
+                WHERE BUDGET > 0
+            ''')
+            self.conn.commit()
+            logger.info("Tabla movie_languajes creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla movie_languajes: {e}")
+            raise
+
+    # Funciones para PRODUCTION COMPANIES
+    def create_production_companies_table(self):
+        """Crea la tabla para almacenar productoras únicas"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS PRODUCTION_COMPANIES AS 
+                SELECT DISTINCT PRODUCTORAS.VALUE ->> 'id' AS PRODUCTORA_ID, 
+                            PRODUCTORAS.VALUE ->> 'name' AS PRODUCTORA
+                FROM MOVIES M, JSON_EACH(M.production_companies) AS PRODUCTORAS 
+                WHERE BUDGET > 0
+            ''')
+            self.conn.commit()
+            logger.info("Tabla production_companies creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla production_companies: {e}")
+            raise
+
+    def create_production_movie_table(self):
+        """Crea la tabla para almacenar las productoras de las películas"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS PRODUCTION_MOVIE AS 
+                SELECT DISTINCT M.ID AS MOVIE_ID, 
+                            PRODUCTORAS.VALUE ->> 'id' AS PRODUCTORA_ID
+                FROM MOVIES M, JSON_EACH(M.production_companies) AS PRODUCTORAS 
+                WHERE BUDGET > 0
+            ''')
+            self.conn.commit()
+            logger.info("Tabla production_movie creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla production_movie: {e}")
+            raise        
+    
+    def create_models_table(self):
+        """Crea las tablas de generos, países, idiomas y productoras en base a los datos de movies"""
+        self.drop_tables_if_exist(['GENRES', 'MOVIE_GENRES', 'COUNTRIES', 'MOVIE_COUNTRIES',
+                                   'LANGUAGES', 'MOVIE_LANGUAJES', 'PRODUCTION_COMPANIES', 'PRODUCTION_MOVIE'])
+        self.create_genres_table()
+        self.create_movie_genres_table()
+        self.create_countries_table()
+        self.create_movie_countries_table()
+        self.create_languages_table()
+        self.create_movie_languages_table()
+        self.create_production_companies_table()
+        self.create_production_movie_table()
+
+
     def insert_movie_credits(self, movie_id: int, cast: list, directors: list):
         """Inserta o actualiza los créditos de una película"""
         try:
@@ -759,14 +921,16 @@ class TMDBEnricher:
                     CREATE TABLE IF NOT EXISTS movie_person AS
                     WITH movie_persons_raw AS (
                         SELECT DISTINCT mc.movie_id,
-                                        actores.value ->> 'id' AS actor_id
+                                        actores.value ->> 'id' AS actor_id,
+                                        'Acting' as Job
                         FROM movie_credits mc, json_each(mc.cast) AS actores
                         UNION ALL
                         SELECT DISTINCT mc.movie_id,
-                                        actores.value ->> 'id' AS actor_id                                        
+                                        actores.value ->> 'id' AS actor_id,
+                                        actores.value ->> 'job' as Job
                         FROM movie_credits mc, json_each(mc.directors) AS actores
                     )
-                    SELECT DISTINCT movie_id, actor_id AS person_id
+                    SELECT DISTINCT movie_id, actor_id AS person_id, job
                     FROM movie_persons_raw
                     ''')           
             cursor.execute('DROP TABLE IF EXISTS persons_raw')
@@ -1137,6 +1301,7 @@ class TMDBEnricher:
             self.connect_db()
             self.create_enriched_table()                
             self.create_credits_table()
+            self.create_models_table()
             self.enrich_all_movies()
             self.enrich_credits_for_movies_with_budget()
             self.create_persons_raw_table()
