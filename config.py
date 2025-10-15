@@ -4,7 +4,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Rutas
-DB_PATH = os.path.join(os.path.dirname(__file__), 'database', 'tmdb_movies.db')
+DATABASE_NAME = 'tmdb_movies.db'
+DB_PATH = os.path.join(os.path.dirname(__file__), 'database', DATABASE_NAME)
 EXPORTS_PATH = os.path.join(os.path.dirname(__file__), 'exports')
 
 # API Configuration

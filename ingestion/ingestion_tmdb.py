@@ -15,7 +15,7 @@ from config import (
     TABLE_ENRICHMENT_LOG, TABLE_GENRES, TABLE_MOVIE_GENRES, TABLE_COUNTRIES,
     TABLE_MOVIE_COUNTRIES, TABLE_LANGUAGES, TABLE_MOVIE_LANGUAJES,
     TABLE_PRODUCTION_COMPANIES, TABLE_PRODUCTION_MOVIE, PROGRESS_LOG_INTERVAL,
-    EXPORT_FILE_TEMPLATE
+    EXPORT_FILE_TEMPLATE, DATABASE_NAME
 )
 
 # Configurar logging
@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 class DatabaseHandler:
     """Clase base para manejar conexiones a la base de datos SQLite"""
     
-    def __init__(self, db_path: str = 'tmdb_movies.db'):
+    def __init__(self, db_path: str = DATABASE_NAME):
         """
         Inicializa el manejador de base de datos
         
@@ -61,7 +61,7 @@ class DatabaseHandler:
             logger.info("Conexión cerrada")
 
 class TMDBSQLiteProcessor(DatabaseHandler):
-    def __init__(self,api_key: str, db_path: str = 'tmdb_movies.db', exports_dir: str = 'exports'):
+    def __init__(self,api_key: str, db_path: str = DATABASE_NAME, exports_dir: str = 'exports'):
         """
         Inicializa el procesador de exports de TMDB
         
