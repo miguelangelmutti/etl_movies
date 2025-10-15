@@ -7,13 +7,23 @@ import logging
 from typing import List, Dict, Any, Optional
 import requests
 import time
+from config import (
+    TMDB_BASE_URL, TMDB_EXPORTS_URL, API_LANGUAGE, LOG_FILE, LOG_FORMAT,
+    PRAGMA_JOURNAL_MODE, PRAGMA_SYNCHRONOUS, PRAGMA_CACHE_SIZE,
+    TABLE_RAW_MOVIES, TABLE_MOVIES, TABLE_MOVIE_CREDITS, TABLE_PERSONS,
+    TABLE_PERSONS_RAW, TABLE_MOVIE_PERSON, TABLE_PROCESSED_FILES,
+    TABLE_ENRICHMENT_LOG, TABLE_GENRES, TABLE_MOVIE_GENRES, TABLE_COUNTRIES,
+    TABLE_MOVIE_COUNTRIES, TABLE_LANGUAGES, TABLE_MOVIE_LANGUAJES,
+    TABLE_PRODUCTION_COMPANIES, TABLE_PRODUCTION_MOVIE, PROGRESS_LOG_INTERVAL,
+    EXPORT_FILE_TEMPLATE
+)
 
 # Configurar logging
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
+    format=LOG_FORMAT,
     handlers=[
-        logging.FileHandler('tmdb_processor.log'),
+        logging.FileHandler(LOG_FILE),
         logging.StreamHandler()
     ]
 )
@@ -36,9 +46,9 @@ class DatabaseHandler:
         """Establece conexión con la base de datos"""
         try:
             self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
-            self.conn.execute('PRAGMA journal_mode=WAL')
-            self.conn.execute('PRAGMA synchronous=NORMAL')
-            self.conn.execute('PRAGMA cache_size=10000')
+            self.conn.execute(f'PRAGMA journal_mode={PRAGMA_JOURNAL_MODE}')
+            self.conn.execute(f'PRAGMA synchronous={PRAGMA_SYNCHRONOUS}')
+            self.conn.execute(f'PRAGMA cache_size={PRAGMA_CACHE_SIZE}')
             logger.info(f"Conexión establecida con {self.db_path}")
         except Exception as e:
             logger.error(f"Error conectando a la base de datos: {e}")
@@ -70,14 +80,9 @@ class TMDBSQLiteProcessor(DatabaseHandler):
         """
         Realiza una petición GET a la API de TMDB y devuelve el JSON
         
-        Args:
-            endpoint: Endpoint de la API (e.g. '/movie/550')
-            params: Parámetros adicionales para la petición
-            
         Returns:
             Diccionario con la respuesta JSON o None si hay error
         """
-        base_url = "https://api.themoviedb.org/3"
         headers = {
             'accept': 'application/json',
             'Authorization': f'Bearer {self.api_key}'
@@ -86,9 +91,8 @@ class TMDBSQLiteProcessor(DatabaseHandler):
         try:    
             ayer = datetime.today() - timedelta(days=1)
             fecha = ayer.strftime("%m_%d_%Y")
-            template = "movie_ids_MM_DD_YYYY.json.gz"
-            filename = template.replace("MM_DD_YYYY", fecha)
-            url = f"https://files.tmdb.org/p/exports/{filename}"
+            filename = EXPORT_FILE_TEMPLATE.replace("MM_DD_YYYY", fecha)
+            url = f"{TMDB_EXPORTS_URL}/{filename}"
             r = requests.get(url=url,headers=headers)
             # Verificar si la solicitud fue exitosa 
             if r.status_code == 200:
@@ -107,8 +111,8 @@ class TMDBSQLiteProcessor(DatabaseHandler):
             cursor = self.conn.cursor()
             
             # Tabla principal de películas
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS raw_movies (
+            cursor.execute(f'''
+                CREATE TABLE IF NOT EXISTS {TABLE_RAW_MOVIES} (
                     id INTEGER PRIMARY KEY,
                     adult BOOLEAN NOT NULL,
                     original_title TEXT NOT NULL,
@@ -120,29 +124,29 @@ class TMDBSQLiteProcessor(DatabaseHandler):
             ''')
             
             # Índices para mejorar performance
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE INDEX IF NOT EXISTS idx_movies_popularity 
-                ON raw_movies(popularity DESC)
+                ON {TABLE_RAW_MOVIES}(popularity DESC)
             ''')
             
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE INDEX IF NOT EXISTS idx_movies_adult 
-                ON raw_movies(adult)
+                ON {TABLE_RAW_MOVIES}(adult)
             ''')
             
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE INDEX IF NOT EXISTS idx_movies_video 
-                ON raw_movies(video)
+                ON {TABLE_RAW_MOVIES}(video)
             ''')
             
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE INDEX IF NOT EXISTS idx_movies_title 
-                ON raw_movies(original_title)
+                ON {TABLE_RAW_MOVIES}(original_title)
             ''')
             
             # Tabla para tracking de archivos procesados
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS processed_files (
+            cursor.execute(f'''
+                CREATE TABLE IF NOT EXISTS {TABLE_PROCESSED_FILES} (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     filename TEXT UNIQUE NOT NULL,
                     processed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -163,7 +167,7 @@ class TMDBSQLiteProcessor(DatabaseHandler):
         """Verifica si un archivo ya fue procesado"""
         cursor = self.conn.cursor()
         cursor.execute(
-            'SELECT COUNT(*) FROM processed_files WHERE filename = ?',
+            f'SELECT COUNT(*) FROM {TABLE_PROCESSED_FILES} WHERE filename = ?',
             (filename,)
         )
         return cursor.fetchone()[0] > 0
@@ -210,8 +214,8 @@ class TMDBSQLiteProcessor(DatabaseHandler):
                             self.insert_batch(batch)
                             batch = []
                             
-                        # Log progreso cada 10000 líneas
-                        if line_count % 10000 == 0:
+                        # Log progreso
+                        if line_count % PROGRESS_LOG_INTERVAL == 0:
                             logger.info(f"Procesadas {line_count:,} líneas...")
                             
                     except json.JSONDecodeError as e:
@@ -292,8 +296,8 @@ class TMDBSQLiteProcessor(DatabaseHandler):
         """
         try:
             cursor = self.conn.cursor()
-            cursor.executemany('''
-                INSERT OR REPLACE INTO raw_movies 
+            cursor.executemany(f'''
+                INSERT OR REPLACE INTO {TABLE_RAW_MOVIES} 
                 (id, adult, original_title, popularity, video, updated_at)
                 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ''', batch)
@@ -310,8 +314,8 @@ class TMDBSQLiteProcessor(DatabaseHandler):
                              file_size: int, errors_count: int):
         """Marca un archivo como procesado"""
         cursor = self.conn.cursor()
-        cursor.execute('''
-            INSERT OR REPLACE INTO processed_files 
+        cursor.execute(f'''
+            INSERT OR REPLACE INTO {TABLE_PROCESSED_FILES} 
             (filename, records_count, file_size, errors_count)
             VALUES (?, ?, ?, ?)
         ''', (filename, records_count, file_size, errors_count))
@@ -322,22 +326,22 @@ class TMDBSQLiteProcessor(DatabaseHandler):
         cursor = self.conn.cursor()
         
         # Estadísticas básicas
-        cursor.execute('SELECT COUNT(*) FROM raw_movies')
+        cursor.execute(f'SELECT COUNT(*) FROM {TABLE_RAW_MOVIES}')
         total_movies = cursor.fetchone()[0]
         
-        cursor.execute('SELECT COUNT(*) FROM raw_movies WHERE adult = 0')
+        cursor.execute(f'SELECT COUNT(*) FROM {TABLE_RAW_MOVIES} WHERE adult = 0')
         non_adult_movies = cursor.fetchone()[0]
         
-        cursor.execute('SELECT COUNT(*) FROM raw_movies WHERE video = 0')
+        cursor.execute(f'SELECT COUNT(*) FROM {TABLE_RAW_MOVIES} WHERE video = 0')
         theatrical_movies = cursor.fetchone()[0]
         
-        cursor.execute('SELECT AVG(popularity) FROM raw_movies')
+        cursor.execute(f'SELECT AVG(popularity) FROM {TABLE_RAW_MOVIES}')
         avg_popularity = cursor.fetchone()[0]
         
-        cursor.execute('SELECT MAX(popularity) FROM raw_movies')
+        cursor.execute(f'SELECT MAX(popularity) FROM {TABLE_RAW_MOVIES}')
         max_popularity = cursor.fetchone()[0]
         
-        cursor.execute('SELECT COUNT(*) FROM processed_files')
+        cursor.execute(f'SELECT COUNT(*) FROM {TABLE_PROCESSED_FILES}')
         processed_files = cursor.fetchone()[0]
         
         return {
@@ -377,7 +381,7 @@ class TMDBSQLiteProcessor(DatabaseHandler):
         
         query = f'''
             SELECT id, adult, original_title, popularity, video
-            FROM raw_movies 
+            FROM {TABLE_RAW_MOVIES} 
             {where_clause}
             ORDER BY popularity DESC 
             LIMIT ?
@@ -427,7 +431,7 @@ class TMDBSQLiteProcessor(DatabaseHandler):
 
         # Consultar IDs existentes en raw_movies
         cursor = self.conn.cursor()
-        cursor.execute('SELECT id FROM raw_movies')
+        cursor.execute(f'SELECT id FROM {TABLE_RAW_MOVIES}')
         ids_in_db = {row[0] for row in cursor.fetchall()}
 
         # Filtrar nuevos IDs
@@ -488,7 +492,7 @@ class TMDBEnricher(DatabaseHandler):
         self.rate_limit = rate_limit
         self.batch_size = batch_size
         
-        self.base_url = "https://api.themoviedb.org/3"
+        self.base_url = TMDB_BASE_URL
         self.headers = {
             'accept': 'application/json',
             'Authorization': f'Bearer {api_key}'
@@ -536,8 +540,8 @@ class TMDBEnricher(DatabaseHandler):
         try:
             cursor = self.conn.cursor()
             
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS movies (
+            cursor.execute(f'''
+                CREATE TABLE IF NOT EXISTS {TABLE_MOVIES} (
                     -- Campos básicos
                     id INTEGER PRIMARY KEY,
                     imdb_id TEXT,
@@ -576,24 +580,24 @@ class TMDBEnricher(DatabaseHandler):
             
             # Crear índices para consultas eficientes
             indices = [
-                'CREATE INDEX IF NOT EXISTS idx_movies_release_date ON movies(release_date)',
-                'CREATE INDEX IF NOT EXISTS idx_movies_vote_average ON movies(vote_average)',
-                'CREATE INDEX IF NOT EXISTS idx_movies_popularity ON movies(popularity DESC)',
-                'CREATE INDEX IF NOT EXISTS idx_movies_revenue ON movies(revenue DESC)',
-                'CREATE INDEX IF NOT EXISTS idx_movies_budget ON movies(budget DESC)',
-                'CREATE INDEX IF NOT EXISTS idx_movies_runtime ON movies(runtime)',
-                'CREATE INDEX IF NOT EXISTS idx_movies_status ON movies(status)',
-                'CREATE INDEX IF NOT EXISTS idx_movies_adult ON movies(adult)',
-                'CREATE INDEX IF NOT EXISTS idx_movies_original_language ON movies(original_language)',
-                'CREATE INDEX IF NOT EXISTS idx_movies_api_fetched ON movies(api_fetched_at)'
+                f'CREATE INDEX IF NOT EXISTS idx_movies_release_date ON {TABLE_MOVIES}(release_date)',
+                f'CREATE INDEX IF NOT EXISTS idx_movies_vote_average ON {TABLE_MOVIES}(vote_average)',
+                f'CREATE INDEX IF NOT EXISTS idx_movies_popularity ON {TABLE_MOVIES}(popularity DESC)',
+                f'CREATE INDEX IF NOT EXISTS idx_movies_revenue ON {TABLE_MOVIES}(revenue DESC)',
+                f'CREATE INDEX IF NOT EXISTS idx_movies_budget ON {TABLE_MOVIES}(budget DESC)',
+                f'CREATE INDEX IF NOT EXISTS idx_movies_runtime ON {TABLE_MOVIES}(runtime)',
+                f'CREATE INDEX IF NOT EXISTS idx_movies_status ON {TABLE_MOVIES}(status)',
+                f'CREATE INDEX IF NOT EXISTS idx_movies_adult ON {TABLE_MOVIES}(adult)',
+                f'CREATE INDEX IF NOT EXISTS idx_movies_original_language ON {TABLE_MOVIES}(original_language)',
+                f'CREATE INDEX IF NOT EXISTS idx_movies_api_fetched ON {TABLE_MOVIES}(api_fetched_at)'
             ]
             
             for index_sql in indices:
                 cursor.execute(index_sql)
             
             # Tabla para tracking de procesamiento por lotes
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS enrichment_log (
+            cursor.execute(f'''
+                CREATE TABLE IF NOT EXISTS {TABLE_ENRICHMENT_LOG} (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     batch_start INTEGER,
                     batch_end INTEGER,
@@ -627,10 +631,10 @@ class TMDBEnricher(DatabaseHandler):
         cursor = self.conn.cursor()
         
         # Películas en raw_movies que no están en movies o que no tienen api_fetched_at
-        query = '''
+        query = f'''
             SELECT rm.id, rm.original_title
-            FROM raw_movies rm
-            LEFT JOIN movies m ON rm.id = m.id
+            FROM {TABLE_RAW_MOVIES} rm
+            LEFT JOIN {TABLE_MOVIES} m ON rm.id = m.id
             WHERE m.id IS NULL OR m.api_fetched_at IS NULL
             ORDER BY rm.popularity DESC
         '''
@@ -652,7 +656,7 @@ class TMDBEnricher(DatabaseHandler):
             Diccionario con datos de la película o None si hay error
         """
         url = f"{self.base_url}/movie/{movie_id}"
-        params = {'language': 'es-ES'}
+        params = {'language': API_LANGUAGE}
         return self._handle_api_request(url, params, f"Película {movie_id}")
     
     def process_movie_data(self, movie_data: Dict[Any, Any]) -> Dict[str, Any]:
@@ -715,7 +719,7 @@ class TMDBEnricher(DatabaseHandler):
             update_clause = ', '.join([f'{k} = excluded.{k}' for k in movie_data.keys() if k != 'id'])
             
             sql = f'''
-                INSERT INTO movies ({columns})
+                INSERT INTO {TABLE_MOVIES} ({columns})
                 VALUES ({placeholders})
                 ON CONFLICT(id) DO UPDATE SET
                 {update_clause},
@@ -732,8 +736,8 @@ class TMDBEnricher(DatabaseHandler):
         """Crea la tabla para almacenar cast y directores de cada película"""
         try:
             cursor = self.conn.cursor()
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS movie_credits (
+            cursor.execute(f'''
+                CREATE TABLE IF NOT EXISTS {TABLE_MOVIE_CREDITS} (
                     movie_id INTEGER PRIMARY KEY,
                     cast TEXT,
                     directors TEXT,
@@ -741,9 +745,9 @@ class TMDBEnricher(DatabaseHandler):
                 )
             ''')
             self.conn.commit()
-            logger.info("Tabla movie_credits creada/verificada")
+            logger.info(f"Tabla {TABLE_MOVIE_CREDITS} creada/verificada")
         except Exception as e:
-            logger.error(f"Error creando tabla movie_credits: {e}")
+            logger.error(f"Error creando tabla {TABLE_MOVIE_CREDITS}: {e}")
             raise
 
     def drop_tables_if_exists(self,tables: List[str]):
@@ -868,8 +872,8 @@ class TMDBEnricher(DatabaseHandler):
         """Inserta o actualiza los créditos de una película"""
         try:
             cursor = self.conn.cursor()
-            cursor.execute('''
-                INSERT INTO movie_credits (movie_id, cast, directors)
+            cursor.execute(f'''
+                INSERT INTO {TABLE_MOVIE_CREDITS} (movie_id, cast, directors)
                 VALUES (?, ?, ?)
                 ON CONFLICT(movie_id) DO UPDATE SET
                     cast=excluded.cast,
@@ -888,19 +892,19 @@ class TMDBEnricher(DatabaseHandler):
         """
         try:
             cursor = self.conn.cursor()
-            cursor.execute('DROP TABLE IF EXISTS movie_person')
-            cursor.execute('''
-                    CREATE TABLE IF NOT EXISTS movie_person AS
+            cursor.execute(f'DROP TABLE IF EXISTS {TABLE_MOVIE_PERSON}')
+            cursor.execute(f'''
+                    CREATE TABLE IF NOT EXISTS {TABLE_MOVIE_PERSON} AS
                     WITH movie_persons_raw AS (
                         SELECT DISTINCT mc.movie_id,
                                         actores.value ->> 'id' AS actor_id,
                                         'Acting' as Job
-                        FROM movie_credits mc, json_each(mc.cast) AS actores
+                        FROM {TABLE_MOVIE_CREDITS} mc, json_each(mc.cast) AS actores
                         UNION ALL
                         SELECT DISTINCT mc.movie_id,
                                         actores.value ->> 'id' AS actor_id,
                                         actores.value ->> 'job' as Job
-                        FROM movie_credits mc, json_each(mc.directors) AS actores
+                        FROM {TABLE_MOVIE_CREDITS} mc, json_each(mc.directors) AS actores
                     )
                     SELECT DISTINCT movie_id, actor_id AS person_id, job
                     FROM movie_persons_raw
@@ -912,20 +916,20 @@ class TMDBEnricher(DatabaseHandler):
                     SELECT DISTINCT actores.value ->> 'id' AS actor_id,
                                     actores.value ->> 'name' AS actor,
                                     actores.value ->> 'known_for_department' AS known_for_department
-                    FROM movie_credits mc, json_each(mc.cast) AS actores
+                    FROM {TABLE_MOVIE_CREDITS} mc, json_each(mc.cast) AS actores
                     UNION ALL
                     SELECT DISTINCT actores.value ->> 'id' AS actor_id,
                                     actores.value ->> 'name' AS actor,
                                     actores.value ->> 'known_for_department' AS known_for_department
-                    FROM movie_credits mc, json_each(mc.directors) AS actores
+                    FROM {TABLE_MOVIE_CREDITS} mc, json_each(mc.directors) AS actores
                 )
                 SELECT DISTINCT actor_id AS person_id, actor AS name, known_for_department
                 FROM persons_raw
                 ''')
             self.conn.commit()
-            logger.info("Tabla persons_raw creada/verificada")
+            logger.info(f"Tabla {TABLE_PERSONS_RAW} creada/verificada")
         except Exception as e:
-            logger.error(f"Error creando tabla persons_raw: {e}")
+            logger.error(f"Error creando tabla {TABLE_PERSONS_RAW}: {e}")
             raise
 
     def create_persons_table(self):
@@ -934,8 +938,8 @@ class TMDBEnricher(DatabaseHandler):
         """
         try:
             cursor = self.conn.cursor()
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS persons (
+            cursor.execute(f'''
+                CREATE TABLE IF NOT EXISTS {TABLE_PERSONS} (
                     id INTEGER PRIMARY KEY,
                     name TEXT,
                     known_for_department TEXT,
@@ -953,9 +957,9 @@ class TMDBEnricher(DatabaseHandler):
                 )
             ''')
             self.conn.commit()
-            logger.info("Tabla persons creada/verificada")
+            logger.info(f"Tabla {TABLE_PERSONS} creada/verificada")
         except Exception as e:
-            logger.error(f"Error creando tabla persons: {e}")
+            logger.error(f"Error creando tabla {TABLE_PERSONS}: {e}")
             raise
 
     def process_batch(self, movies_batch: List[tuple]) -> Dict[str, int]:
@@ -1039,8 +1043,8 @@ class TMDBEnricher(DatabaseHandler):
         
         # Registrar inicio del batch
         cursor = self.conn.cursor()
-        cursor.execute('''
-            INSERT INTO enrichment_log 
+        cursor.execute(f'''
+            INSERT INTO {TABLE_ENRICHMENT_LOG} 
             (batch_start, batch_end, started_at, status)
             VALUES (?, ?, ?, ?)
         ''', (
@@ -1085,8 +1089,8 @@ class TMDBEnricher(DatabaseHandler):
                        f"ETA: {eta}")
         
         # Actualizar log del batch
-        cursor.execute('''
-            UPDATE enrichment_log 
+        cursor.execute(f'''
+            UPDATE {TABLE_ENRICHMENT_LOG} 
             SET processed_count = ?, error_count = ?, completed_at = ?, status = ?
             WHERE id = ?
         ''', (total_processed, total_errors, datetime.now(), 'completed', batch_id))
@@ -1158,12 +1162,12 @@ class TMDBEnricher(DatabaseHandler):
         con cast y directores usando la API de TMDb.
         """
         cursor = self.conn.cursor()
-        cursor.execute("""SELECT id 
-                            FROM movies m
-                            left join movie_credits mc 
-                                on m.id = mc.movie_id 
+        cursor.execute(f"""SELECT id 
+                            FROM {TABLE_MOVIES} m
+                            LEFT JOIN {TABLE_MOVIE_CREDITS} mc 
+                                ON m.id = mc.movie_id 
                             WHERE m.budget > 0
-                            and mc.movie_id is null""")
+                            AND mc.movie_id IS NULL""")
         movie_ids = [row[0] for row in cursor.fetchall()]
         logger.info(f"Procesando créditos para {len(movie_ids)} películas con budget...")
         for movie_id in movie_ids:
@@ -1179,7 +1183,7 @@ class TMDBEnricher(DatabaseHandler):
         Consulta la API de TMDb por cada persona en persons_raw e inserta los datos en la tabla persons.
         """
         cursor = self.conn.cursor()
-        cursor.execute('SELECT person_id FROM persons_raw pr left join persons p on pr.person_id = p.id WHERE p.id is null')
+        cursor.execute(f'SELECT person_id FROM {TABLE_PERSONS_RAW} pr LEFT JOIN {TABLE_PERSONS} p ON pr.person_id = p.id WHERE p.id IS NULL')
         person_ids = [row[0] for row in cursor.fetchall()]
         logger.info(f"Procesando información de {len(person_ids)} personas desde TMDb...")
         for person_id in person_ids:
@@ -1201,8 +1205,8 @@ class TMDBEnricher(DatabaseHandler):
         """
         try:
             cursor = self.conn.cursor()
-            cursor.execute('''
-                INSERT INTO persons (
+            cursor.execute(f'''
+                INSERT INTO {TABLE_PERSONS} (
                     id, name, known_for_department, biography, birthday, deathday, gender, homepage, imdb_id, place_of_birth, popularity, profile_path, adult, also_known_as
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
