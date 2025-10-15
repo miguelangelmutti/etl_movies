@@ -498,6 +498,39 @@ class TMDBEnricher(DatabaseHandler):
         self.error_count = 0
         self.skipped_count = 0
     
+    def _handle_api_request(self, url: str, params: Optional[Dict[str, Any]] = None, 
+                           resource_type: str = "recurso") -> Optional[Dict[Any, Any]]:
+        """
+        Maneja peticiones a la API de TMDB con manejo centralizado de errores
+        
+        Args:
+            url: URL completa del endpoint
+            params: Parámetros de la petición
+            resource_type: Tipo de recurso para logging (película, persona, etc.)
+            
+        Returns:
+            Diccionario con datos de la respuesta o None si hay error
+        """
+        try:
+            response = requests.get(url, headers=self.headers, params=params)
+            
+            if response.status_code == 200:
+                return response.json()
+            elif response.status_code == 404:
+                logger.warning(f"{resource_type} no encontrado (404)")
+                return None
+            elif response.status_code == 429:
+                logger.warning("Rate limit alcanzado, esperando...")
+                time.sleep(2)
+                return self._handle_api_request(url, params, resource_type)  # Reintentar
+            else:
+                logger.warning(f"Error {response.status_code} para {resource_type}")
+                return None
+                
+        except Exception as e:
+            logger.error(f"Error fetching {resource_type}: {e}")
+            return None
+    
     def create_enriched_table(self):
         """Crea la tabla movies enriquecida con todos los campos de la API"""
         try:
@@ -618,28 +651,9 @@ class TMDBEnricher(DatabaseHandler):
         Returns:
             Diccionario con datos de la película o None si hay error
         """
-        try:
-            url = f"{self.base_url}/movie/{movie_id}"
-            params = {'language': 'es-ES'}
-            
-            response = requests.get(url, headers=self.headers, params=params)
-            
-            if response.status_code == 200:
-                return response.json()
-            elif response.status_code == 404:
-                logger.warning(f"Película {movie_id} no encontrada (404)")
-                return None
-            elif response.status_code == 429:
-                logger.warning("Rate limit alcanzado, esperando...")
-                time.sleep(2)
-                return self.fetch_movie_details(movie_id)  # Reintentar
-            else:
-                logger.warning(f"Error {response.status_code} para película {movie_id}")
-                return None
-                
-        except Exception as e:
-            logger.error(f"Error fetching película {movie_id}: {e}")
-            return None
+        url = f"{self.base_url}/movie/{movie_id}"
+        params = {'language': 'es-ES'}
+        return self._handle_api_request(url, params, f"Película {movie_id}")
     
     def process_movie_data(self, movie_data: Dict[Any, Any]) -> Dict[str, Any]:
         """
@@ -1172,28 +1186,15 @@ class TMDBEnricher(DatabaseHandler):
                 cast: lista de dicts de actores
                 directors: lista de dicts de directores
         """
-        try:
-            url = f"{self.base_url}/movie/{movie_id}/credits"
-            params = {"api_key": self.api_key}
-            response = requests.get(url, headers=self.headers, params=params)
-            if response.status_code == 200:
-                data = response.json()
-                cast = data.get('cast', [])
-                directors = [member for member in data.get('crew', []) if member.get('job') == 'Director']
-                return cast, directors
-            elif response.status_code == 404:
-                logger.warning(f"Película {movie_id} no encontrada (404)")
-                return [], []
-            elif response.status_code == 429:
-                logger.warning("Rate limit alcanzado, esperando...")
-                time.sleep(2)
-                return self.get_movie_credits(movie_id)  # Reintentar
-            else:
-                logger.warning(f"Error {response.status_code} para película {movie_id}")
-                return [], []
-        except Exception as e:
-            logger.error(f"Error fetching créditos de película {movie_id}: {e}")
-            return [], []
+        url = f"{self.base_url}/movie/{movie_id}/credits"
+        params = {"api_key": self.api_key}
+        data = self._handle_api_request(url, params, f"Créditos película {movie_id}")
+        
+        if data:
+            cast = data.get('cast', [])
+            directors = [member for member in data.get('crew', []) if member.get('job') == 'Director']
+            return cast, directors
+        return [], []
     
     def enrich_credits_for_movies_with_budget(self):
         """
@@ -1229,19 +1230,11 @@ class TMDBEnricher(DatabaseHandler):
             try:
                 url = f"{self.base_url}/person/{person_id}"
                 params = {"api_key": self.api_key}
-                response = requests.get(url, headers=self.headers, params=params)
-                if response.status_code == 200:
-                    data = response.json()
-                    # Insertar en tabla persons
+                data = self._handle_api_request(url, params, f"Persona {person_id}")
+                
+                if data:
                     self.insert_person(data)
-                elif response.status_code == 404:
-                    logger.warning(f"Persona {person_id} no encontrada (404)")
-                elif response.status_code == 429:
-                    logger.warning("Rate limit alcanzado, esperando...")
-                    time.sleep(2)
-                    continue  # Reintentar en el siguiente ciclo
-                else:
-                    logger.warning(f"Error {response.status_code} para persona {person_id}")
+                
                 time.sleep(self.rate_limit)
             except Exception as e:
                 logger.error(f"Error procesando persona {person_id}: {e}")
