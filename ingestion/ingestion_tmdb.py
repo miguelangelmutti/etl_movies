@@ -822,42 +822,42 @@ class TMDBEnricher(DatabaseHandler):
     
     def create_genres_table(self):
         """Crea la tabla para almacenar géneros únicos"""
-        self._create_dimension_table('GENRES', 'genres', 'id', 'name')
+        self._create_dimension_table(TABLE_GENRES, 'genres', 'id', 'name')
 
     def create_movie_genres_table(self):
         """Crea la tabla para almacenar los géneros de las películas"""
-        self._create_movie_dimension_table('MOVIE_GENRES', 'genres', 'id', 'GENERO_ID')
+        self._create_movie_dimension_table(TABLE_MOVIE_GENRES, 'genres', 'id', 'GENERO_ID')
     # Funciones para COUNTRIES
     def create_countries_table(self):
         """Crea la tabla para almacenar países únicos"""
-        self._create_dimension_table('COUNTRIES', 'production_countries', 'iso_3166_1', 'name')
+        self._create_dimension_table(TABLE_COUNTRIES, 'production_countries', 'iso_3166_1', 'name')
 
     def create_movie_countries_table(self):
         """Crea la tabla para almacenar los países de las películas"""
-        self._create_movie_dimension_table('MOVIE_COUNTRIES', 'production_countries', 'iso_3166_1', 'PAIS_ID')
+        self._create_movie_dimension_table(TABLE_MOVIE_COUNTRIES, 'production_countries', 'iso_3166_1', 'PAIS_ID')
 
     # Funciones para LANGUAGES
     def create_languages_table(self):
         """Crea la tabla para almacenar idiomas únicos"""
-        self._create_dimension_table('LANGUAGES', 'spoken_languages', 'iso_639_1', 'english_name')
+        self._create_dimension_table(TABLE_LANGUAGES, 'spoken_languages', 'iso_639_1', 'english_name')
 
     def create_movie_languages_table(self):
         """Crea la tabla para almacenar los idiomas de las películas"""
-        self._create_movie_dimension_table('MOVIE_LANGUAJES', 'spoken_languages', 'iso_639_1', 'LENGUAJE_ID')
+        self._create_movie_dimension_table(TABLE_MOVIE_LANGUAJES, 'spoken_languages', 'iso_639_1', 'LENGUAJE_ID')
 
     # Funciones para PRODUCTION COMPANIES
     def create_production_companies_table(self):
         """Crea la tabla para almacenar productoras únicas"""
-        self._create_dimension_table('PRODUCTION_COMPANIES', 'production_companies', 'id', 'name')
+        self._create_dimension_table(TABLE_PRODUCTION_COMPANIES, 'production_companies', 'id', 'name')
 
     def create_production_movie_table(self):
         """Crea la tabla para almacenar las productoras de las películas"""
-        self._create_movie_dimension_table('PRODUCTION_MOVIE', 'production_companies', 'id', 'PRODUCTORA_ID')        
+        self._create_movie_dimension_table(TABLE_PRODUCTION_MOVIE, 'production_companies', 'id', 'PRODUCTORA_ID')        
     
     def create_models_table(self):
         """Crea las tablas de generos, países, idiomas y productoras en base a los datos de movies"""
-        self.drop_tables_if_exist(['GENRES', 'MOVIE_GENRES', 'COUNTRIES', 'MOVIE_COUNTRIES',
-                                   'LANGUAGES', 'MOVIE_LANGUAJES', 'PRODUCTION_COMPANIES', 'PRODUCTION_MOVIE'])
+        self.drop_tables_if_exist([TABLE_GENRES, TABLE_MOVIE_GENRES, TABLE_COUNTRIES, TABLE_MOVIE_COUNTRIES,
+                                   TABLE_LANGUAGES, TABLE_MOVIE_LANGUAJES, TABLE_PRODUCTION_COMPANIES, TABLE_PRODUCTION_MOVIE])
         self.create_genres_table()
         self.create_movie_genres_table()
         self.create_countries_table()
