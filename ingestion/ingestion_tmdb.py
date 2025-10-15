@@ -19,18 +19,50 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-class TMDBSQLiteProcessor:
+class DatabaseHandler:
+    """Clase base para manejar conexiones a la base de datos SQLite"""
+    
+    def __init__(self, db_path: str = 'tmdb_movies.db'):
+        """
+        Inicializa el manejador de base de datos
+        
+        Args:
+            db_path: Ruta del archivo de base de datos SQLite
+        """
+        self.db_path = db_path
+        self.conn = None
+    
+    def connect_db(self):
+        """Establece conexión con la base de datos"""
+        try:
+            self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
+            self.conn.execute('PRAGMA journal_mode=WAL')
+            self.conn.execute('PRAGMA synchronous=NORMAL')
+            self.conn.execute('PRAGMA cache_size=10000')
+            logger.info(f"Conexión establecida con {self.db_path}")
+        except Exception as e:
+            logger.error(f"Error conectando a la base de datos: {e}")
+            raise
+    
+    def close(self):
+        """Cierra la conexión a la base de datos"""
+        if self.conn:
+            self.conn.close()
+            logger.info("Conexión cerrada")
+
+class TMDBSQLiteProcessor(DatabaseHandler):
     def __init__(self,api_key: str, db_path: str = 'tmdb_movies.db', exports_dir: str = 'exports'):
         """
         Inicializa el procesador de exports de TMDB
         
         Args:
+            api_key: Clave de API de TMDB
             db_path: Ruta del archivo de base de datos SQLite
+            exports_dir: Directorio donde se guardan los exports
         """
+        super().__init__(db_path)
         self.api_key = api_key
-        self.db_path = db_path
         self.exports_dir = exports_dir
-        self.conn = None
         self.processed_count = 0
         self.error_count = 0
     
@@ -66,19 +98,8 @@ class TMDBSQLiteProcessor:
                     logger.info(f"guardados en : {os.path.join(self.exports_dir,filename)}")
                 
         except Exception as e:
-            logger.error(f"Excepción en petición a {endpoint}: {e}")
+            logger.error(f"Excepción en petición GET: {e}")
             return None
-        
-    def connect_db(self):
-        """Establece conexión con la base de datos"""
-        try:
-            self.conn = sqlite3.connect(self.db_path)
-            self.conn.execute('PRAGMA journal_mode=WAL')  # Mejora performance
-            self.conn.execute('PRAGMA synchronous=NORMAL')
-            logger.info(f"Conexión establecida con {self.db_path}")
-        except Exception as e:
-            logger.error(f"Error conectando a la base de datos: {e}")
-            raise
     
     def create_tables(self):
         """Crea las tablas necesarias en la base de datos"""
@@ -368,12 +389,6 @@ class TMDBSQLiteProcessor:
         columns = [desc[0] for desc in cursor.description]
         return [dict(zip(columns, row)) for row in cursor.fetchall()]
     
-    def close(self):
-        """Cierra la conexión a la base de datos"""
-        if self.conn:
-            self.conn.close()
-            logger.info("Conexión cerrada")
-
     def incremental_insert_from_latest_json(self):
         """
         Inserta de forma incremental los IDs nuevos del último archivo NDJSON descargado en exports_dir a la tabla raw_movies.
@@ -456,7 +471,7 @@ class TMDBSQLiteProcessor:
             self.close()
 
 
-class TMDBEnricher:
+class TMDBEnricher(DatabaseHandler):
     def __init__(self, api_key: str, db_path: str = 'tmdb_movies.db', 
                  rate_limit: float = 0.25, batch_size: int = 100):
         """
@@ -468,8 +483,8 @@ class TMDBEnricher:
             rate_limit: Tiempo de espera entre requests (segundos)
             batch_size: Tamaño del lote para commits
         """
+        super().__init__(db_path)
         self.api_key = api_key
-        self.db_path = db_path
         self.rate_limit = rate_limit
         self.batch_size = batch_size
         
@@ -479,22 +494,9 @@ class TMDBEnricher:
             'Authorization': f'Bearer {api_key}'
         }
         
-        self.conn = None
         self.processed_count = 0
         self.error_count = 0
         self.skipped_count = 0
-        
-    def connect_db(self):
-        """Conecta a la base de datos"""
-        try:
-            self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
-            self.conn.execute('PRAGMA journal_mode=WAL')
-            self.conn.execute('PRAGMA synchronous=NORMAL')
-            self.conn.execute('PRAGMA cache_size=10000')
-            logger.info(f"Conectado a {self.db_path}")
-        except Exception as e:
-            logger.error(f"Error conectando a BD: {e}")
-            raise
     
     def create_enriched_table(self):
         """Crea la tabla movies enriquecida con todos los campos de la API"""
@@ -1156,11 +1158,6 @@ class TMDBEnricher:
             'movies_with_runtime': with_runtime,
             'average_rating': round(avg_rating, 2) if avg_rating else 0
         }
-    
-    def close(self):
-        """Cierra conexión a la base de datos"""
-        if self.conn:
-            self.conn.close()
     
     def get_movie_credits(self, movie_id: int) -> tuple[list, list]:
         """
