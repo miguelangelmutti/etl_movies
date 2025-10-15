@@ -758,141 +758,97 @@ class TMDBEnricher(DatabaseHandler):
             logger.error(f"Error eliminando tablas: {e}")
             raise
     
-    def create_genres_table(self):
-        """Crea la tabla para almacenar géneros únicos"""
+    def _create_dimension_table(self, table_name: str, json_field: str, 
+                               id_key: str, name_key: str, 
+                               filter_condition: str = "BUDGET > 0"):
+        """
+        Crea una tabla de dimensión genérica extrayendo datos de un campo JSON
+        
+        Args:
+            table_name: Nombre de la tabla a crear
+            json_field: Campo JSON en la tabla movies (ej: 'genres', 'production_countries')
+            id_key: Clave del ID en el JSON (ej: 'id', 'iso_3166_1')
+            name_key: Clave del nombre en el JSON (ej: 'name', 'english_name')
+            filter_condition: Condición WHERE para filtrar películas
+        """
         try:
             cursor = self.conn.cursor()
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS GENRES AS 
-                SELECT DISTINCT GENEROS.VALUE ->> 'id' AS GENERO_ID, GENEROS.VALUE ->> 'name' AS GENERO
-                FROM MOVIES M , JSON_EACH(M.GENRES) AS GENEROS 
-                WHERE BUDGET > 0
-            ''')
+            query = f'''
+                CREATE TABLE IF NOT EXISTS {table_name} AS 
+                SELECT DISTINCT items.value ->> '{id_key}' AS {table_name.rstrip('S').upper()}_ID, 
+                                items.value ->> '{name_key}' AS {table_name.rstrip('S').upper()}
+                FROM MOVIES M, JSON_EACH(M.{json_field}) AS items 
+                WHERE {filter_condition}
+            '''
+            cursor.execute(query)
             self.conn.commit()
-            logger.info("Tabla genres creada/verificada")
+            logger.info(f"Tabla {table_name} creada/verificada")
         except Exception as e:
-            logger.error(f"Error creando tabla genres: {e}")
+            logger.error(f"Error creando tabla {table_name}: {e}")
             raise
+    
+    def _create_movie_dimension_table(self, table_name: str, json_field: str, 
+                                     id_key: str, dimension_id_column: str,
+                                     filter_condition: str = "BUDGET > 0"):
+        """
+        Crea una tabla de relación película-dimensión genérica
+        
+        Args:
+            table_name: Nombre de la tabla a crear (ej: 'MOVIE_GENRES')
+            json_field: Campo JSON en la tabla movies
+            id_key: Clave del ID en el JSON
+            dimension_id_column: Nombre de la columna de ID de dimensión
+            filter_condition: Condición WHERE para filtrar películas
+        """
+        try:
+            cursor = self.conn.cursor()
+            query = f'''
+                CREATE TABLE IF NOT EXISTS {table_name} AS 
+                SELECT DISTINCT M.ID AS MOVIE_ID, 
+                                items.value ->> '{id_key}' AS {dimension_id_column}
+                FROM MOVIES M, JSON_EACH(M.{json_field}) AS items 
+                WHERE {filter_condition}
+            '''
+            cursor.execute(query)
+            self.conn.commit()
+            logger.info(f"Tabla {table_name} creada/verificada")
+        except Exception as e:
+            logger.error(f"Error creando tabla {table_name}: {e}")
+            raise
+    
+    def create_genres_table(self):
+        """Crea la tabla para almacenar géneros únicos"""
+        self._create_dimension_table('GENRES', 'genres', 'id', 'name')
 
     def create_movie_genres_table(self):
         """Crea la tabla para almacenar los géneros de las películas"""
-        try:
-            cursor = self.conn.cursor()
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS MOVIE_GENRES AS 
-                SELECT DISTINCT M.ID MOVIE_ID, GENEROS.VALUE ->> 'id'
-                FROM MOVIES M , JSON_EACH(M.GENRES) AS GENEROS 
-                WHERE BUDGET > 0
-            ''')
-            self.conn.commit()
-            logger.info("Tabla movie_genres creada/verificada")
-        except Exception as e:
-            logger.error(f"Error creando tabla genres: {e}")
-            raise
+        self._create_movie_dimension_table('MOVIE_GENRES', 'genres', 'id', 'GENERO_ID')
     # Funciones para COUNTRIES
     def create_countries_table(self):
         """Crea la tabla para almacenar países únicos"""
-        try:
-            cursor = self.conn.cursor()
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS COUNTRIES AS 
-                SELECT DISTINCT PAISES.VALUE ->> 'iso_3166_1' AS PAIS_ID, 
-                            PAISES.VALUE ->> 'name' AS PAIS
-                FROM MOVIES M, JSON_EACH(M.production_countries) AS PAISES 
-                WHERE BUDGET > 0
-            ''')
-            self.conn.commit()
-            logger.info("Tabla countries creada/verificada")
-        except Exception as e:
-            logger.error(f"Error creando tabla countries: {e}")
-            raise
+        self._create_dimension_table('COUNTRIES', 'production_countries', 'iso_3166_1', 'name')
 
     def create_movie_countries_table(self):
         """Crea la tabla para almacenar los países de las películas"""
-        try:
-            cursor = self.conn.cursor()
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS MOVIE_COUNTRIES AS 
-                SELECT DISTINCT M.ID AS MOVIE_ID, 
-                            PAISES.VALUE ->> 'iso_3166_1' AS PAIS_ID
-                FROM MOVIES M, JSON_EACH(M.production_countries) AS PAISES 
-                WHERE BUDGET > 0
-            ''')
-            self.conn.commit()
-            logger.info("Tabla movie_countries creada/verificada")
-        except Exception as e:
-            logger.error(f"Error creando tabla movie_countries: {e}")
-            raise
+        self._create_movie_dimension_table('MOVIE_COUNTRIES', 'production_countries', 'iso_3166_1', 'PAIS_ID')
 
     # Funciones para LANGUAGES
     def create_languages_table(self):
         """Crea la tabla para almacenar idiomas únicos"""
-        try:
-            cursor = self.conn.cursor()
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS LANGUAGES AS 
-                SELECT DISTINCT LENGUAJES.VALUE ->> 'iso_639_1' AS LENGUAJE_ID, 
-                            LENGUAJES.VALUE ->> 'english_name' AS LENGUAJE
-                FROM MOVIES M, JSON_EACH(M.spoken_languages) AS LENGUAJES 
-                WHERE BUDGET > 0
-            ''')
-            self.conn.commit()
-            logger.info("Tabla languages creada/verificada")
-        except Exception as e:
-            logger.error(f"Error creando tabla languages: {e}")
-            raise
+        self._create_dimension_table('LANGUAGES', 'spoken_languages', 'iso_639_1', 'english_name')
 
     def create_movie_languages_table(self):
         """Crea la tabla para almacenar los idiomas de las películas"""
-        try:
-            cursor = self.conn.cursor()
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS MOVIE_LANGUAJES AS 
-                SELECT DISTINCT M.ID AS MOVIE_ID, 
-                            LENGUAJES.VALUE ->> 'iso_639_1' AS LENGUAJE_ID
-                FROM MOVIES M, JSON_EACH(M.spoken_languages) AS LENGUAJES 
-                WHERE BUDGET > 0
-            ''')
-            self.conn.commit()
-            logger.info("Tabla movie_languajes creada/verificada")
-        except Exception as e:
-            logger.error(f"Error creando tabla movie_languajes: {e}")
-            raise
+        self._create_movie_dimension_table('MOVIE_LANGUAJES', 'spoken_languages', 'iso_639_1', 'LENGUAJE_ID')
 
     # Funciones para PRODUCTION COMPANIES
     def create_production_companies_table(self):
         """Crea la tabla para almacenar productoras únicas"""
-        try:
-            cursor = self.conn.cursor()
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS PRODUCTION_COMPANIES AS 
-                SELECT DISTINCT PRODUCTORAS.VALUE ->> 'id' AS PRODUCTORA_ID, 
-                            PRODUCTORAS.VALUE ->> 'name' AS PRODUCTORA
-                FROM MOVIES M, JSON_EACH(M.production_companies) AS PRODUCTORAS 
-                WHERE BUDGET > 0
-            ''')
-            self.conn.commit()
-            logger.info("Tabla production_companies creada/verificada")
-        except Exception as e:
-            logger.error(f"Error creando tabla production_companies: {e}")
-            raise
+        self._create_dimension_table('PRODUCTION_COMPANIES', 'production_companies', 'id', 'name')
 
     def create_production_movie_table(self):
         """Crea la tabla para almacenar las productoras de las películas"""
-        try:
-            cursor = self.conn.cursor()
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS PRODUCTION_MOVIE AS 
-                SELECT DISTINCT M.ID AS MOVIE_ID, 
-                            PRODUCTORAS.VALUE ->> 'id' AS PRODUCTORA_ID
-                FROM MOVIES M, JSON_EACH(M.production_companies) AS PRODUCTORAS 
-                WHERE BUDGET > 0
-            ''')
-            self.conn.commit()
-            logger.info("Tabla production_movie creada/verificada")
-        except Exception as e:
-            logger.error(f"Error creando tabla production_movie: {e}")
-            raise        
+        self._create_movie_dimension_table('PRODUCTION_MOVIE', 'production_companies', 'id', 'PRODUCTORA_ID')        
     
     def create_models_table(self):
         """Crea las tablas de generos, países, idiomas y productoras en base a los datos de movies"""
