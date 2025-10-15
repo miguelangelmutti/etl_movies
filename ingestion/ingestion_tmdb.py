@@ -856,7 +856,7 @@ class TMDBEnricher(DatabaseHandler):
     
     def create_models_table(self):
         """Crea las tablas de generos, países, idiomas y productoras en base a los datos de movies"""
-        self.drop_tables_if_exist([TABLE_GENRES, TABLE_MOVIE_GENRES, TABLE_COUNTRIES, TABLE_MOVIE_COUNTRIES,
+        self.drop_tables_if_exists([TABLE_GENRES, TABLE_MOVIE_GENRES, TABLE_COUNTRIES, TABLE_MOVIE_COUNTRIES,
                                    TABLE_LANGUAGES, TABLE_MOVIE_LANGUAJES, TABLE_PRODUCTION_COMPANIES, TABLE_PRODUCTION_MOVIE])
         self.create_genres_table()
         self.create_movie_genres_table()
@@ -909,9 +909,9 @@ class TMDBEnricher(DatabaseHandler):
                     SELECT DISTINCT movie_id, actor_id AS person_id, job
                     FROM movie_persons_raw
                     ''')           
-            cursor.execute('DROP TABLE IF EXISTS persons_raw')
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS persons_raw AS
+            cursor.execute(f'DROP TABLE IF EXISTS {TABLE_PERSONS_RAW}')
+            cursor.execute(f"""
+                CREATE TABLE IF NOT EXISTS {TABLE_PERSONS_RAW} AS
                 WITH persons_raw AS (
                     SELECT DISTINCT actores.value ->> 'id' AS actor_id,
                                     actores.value ->> 'name' AS actor,
@@ -925,7 +925,7 @@ class TMDBEnricher(DatabaseHandler):
                 )
                 SELECT DISTINCT actor_id AS person_id, actor AS name, known_for_department
                 FROM persons_raw
-                ''')
+                """)
             self.conn.commit()
             logger.info(f"Tabla {TABLE_PERSONS_RAW} creada/verificada")
         except Exception as e:
