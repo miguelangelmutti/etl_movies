@@ -1,4 +1,3 @@
-import sqlite3
 import json
 import os
 import gzip
@@ -7,9 +6,9 @@ import logging
 from typing import List, Dict, Any, Optional
 import requests
 import time
+from database import DatabaseHandler
 from config import (
-    TMDB_BASE_URL, TMDB_EXPORTS_URL, API_LANGUAGE, LOG_FILE, LOG_FORMAT,
-    PRAGMA_JOURNAL_MODE, PRAGMA_SYNCHRONOUS, PRAGMA_CACHE_SIZE,
+    TMDB_BASE_URL, TMDB_EXPORTS_URL, API_LANGUAGE, LOG_FILE, LOG_FORMAT,    
     TABLE_RAW_MOVIES, TABLE_MOVIES, TABLE_MOVIE_CREDITS, TABLE_PERSONS,
     TABLE_PERSONS_RAW, TABLE_MOVIE_PERSON, TABLE_PROCESSED_FILES,
     TABLE_ENRICHMENT_LOG, TABLE_GENRES, TABLE_MOVIE_GENRES, TABLE_COUNTRIES,
@@ -29,36 +28,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-class DatabaseHandler:
-    """Clase base para manejar conexiones a la base de datos SQLite"""
-    
-    def __init__(self, db_path: str = DATABASE_NAME):
-        """
-        Inicializa el manejador de base de datos
-        
-        Args:
-            db_path: Ruta del archivo de base de datos SQLite
-        """
-        self.db_path = db_path
-        self.conn = None
-    
-    def connect_db(self):
-        """Establece conexión con la base de datos"""
-        try:
-            self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
-            self.conn.execute(f'PRAGMA journal_mode={PRAGMA_JOURNAL_MODE}')
-            self.conn.execute(f'PRAGMA synchronous={PRAGMA_SYNCHRONOUS}')
-            self.conn.execute(f'PRAGMA cache_size={PRAGMA_CACHE_SIZE}')
-            logger.info(f"Conexión establecida con {self.db_path}")
-        except Exception as e:
-            logger.error(f"Error conectando a la base de datos: {e}")
-            raise
-    
-    def close(self):
-        """Cierra la conexión a la base de datos"""
-        if self.conn:
-            self.conn.close()
-            logger.info("Conexión cerrada")
 
 class TMDBSQLiteProcessor(DatabaseHandler):
     def __init__(self,api_key: str, db_path: str = DATABASE_NAME, exports_dir: str = 'exports'):

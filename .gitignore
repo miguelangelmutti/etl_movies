@@ -6,9 +6,8 @@ exports/*
 !exports/.gitkeep
 
 # Exclude all contents of database/ but keep the folder
-database/*
 !database/.gitkeep
-database/*.db
+database/*.db*
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
