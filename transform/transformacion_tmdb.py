@@ -44,7 +44,7 @@ class Transformador(DatabaseHandler):
                     select g.GENRE,m.id,m.original_title, m.budget,m.revenue, m.release_date, m.vote_average, m.vote_count,m.popularity,strftime('%Y', m.release_date)  as year,
                         round(cast(1.00*(m.revenue - m.budget)/m.budget as real),2)  as ROI 
                     from {TABLE_MOVIES} m
-                        inner join {TABLE_MOVIE_GENRES} mg on m.id = mg.MOVIE_ID 
+                        inner join movie_genres_rn mg on m.id = mg.MOVIE_ID 
                         inner join {TABLE_GENRES} g on  g.GENRE_ID = mg.GENERO_ID  
                     where budget > 0 and revenue > 0
                     and cast(strftime('%Y', m.release_date) as int) >= 2019
@@ -57,7 +57,7 @@ class Transformador(DatabaseHandler):
                     group by GENRE
             """)
             self.conn.commit()
-            logger.info("Transformación de nombres en persons completada.")
+            logger.info(f"Transformación y creacion de {TABLE_GENRES_KPIS} completado.")
             
             # Otras transformaciones pueden ser añadidas aquí
             

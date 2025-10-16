@@ -1,8 +1,6 @@
-import os
 import sys
 import argparse
 import logging
-from typing import Any
 from ingestion.ingestion_tmdb import TMDBSQLiteProcessor, TMDBEnricher
 from transform.transformacion_tmdb import Transformador
 from dotenv import load_dotenv
@@ -65,7 +63,7 @@ if __name__ == "__main__":
     )
     logger = logging.getLogger(__name__)
 
-    if not Any [(args.ingest, args.transform, args.all)]:
+    if not any([args.ingest, args.transform, args.all]):
         args.all = True
     # Ejecutar todo
     
