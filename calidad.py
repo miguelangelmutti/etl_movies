@@ -41,8 +41,8 @@ def check_referential_integrity():
     missing_persons = cursor.fetchall()
     if missing_persons:
         logger.error(f"person_id en movie_person sin referencia en persons: {len(missing_persons)}")
-        for row in missing_persons:
-            logger.error(f"person_id faltante: {row[0]}")
+        #for row in missing_persons:
+        #    logger.error(f"person_id faltante: {row[0]}")
     else:
         logger.info("Integridad referencial OK entre persons y movie_person.")
 
@@ -56,8 +56,8 @@ def check_referential_integrity():
     missing_movies = cursor.fetchall()
     if missing_movies:
         logger.error(f"movie_id en movie_person sin referencia en movies: {len(missing_movies)}")
-        for row in missing_movies:
-            logger.error(f"movie_id faltante: {row[0]}")
+        #for row in missing_movies:
+        #    logger.error(f"movie_id faltante: {row[0]}")
     else:
         logger.info("Integridad referencial OK entre movies y movie_person.")
 
