@@ -5,6 +5,10 @@ bup
 exports/*
 !exports/.gitkeep
 
+# Exclude all contents of reports/ but keep the folder
+reports/*
+!reports/.gitkeep
+
 # Exclude all contents of database/ but keep the folder
 !database/.gitkeep
 database/*.db*
