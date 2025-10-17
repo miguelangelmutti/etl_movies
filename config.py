@@ -6,7 +6,9 @@ load_dotenv()
 # Rutas
 DATABASE_NAME = 'tmdb_movies.db'
 DB_PATH = os.path.join(os.path.dirname(__file__), 'database', DATABASE_NAME)
-EXPORTS_PATH = os.path.join(os.path.dirname(__file__), 'exports')
+EXPORTS_LANDING_DIRNAME = 'exports_landing'
+EXPORTS_PATH = os.path.join(os.path.dirname(__file__), EXPORTS_LANDING_DIRNAME)
+REPORTS_PATH = os.path.join(os.path.dirname(__file__), 'reports')
 
 # API Configuration
 API_KEY = os.getenv("TOKEN")

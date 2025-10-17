@@ -65,4 +65,5 @@ class Transformador(DatabaseHandler):
             logger.error(f"Error durante la transformación de datos: {e}")
             self.conn.rollback()
         finally:
-            self.close()
+            self.close()            
+
