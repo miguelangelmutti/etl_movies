@@ -1,17 +1,10 @@
 import sqlite3
 import logging
-from config import DB_PATH
+from config import DB_PATH, LOG_FILE
+from utils.logger import setup_logger
 
-
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler('tmdb_processor.log'),
-        logging.StreamHandler()
-    ]
-)
-logger = logging.getLogger(__name__)
+# Configurar logging
+logger = setup_logger(__name__, LOG_FILE)
 
 def check_duplicates(table, pk):
     conn = sqlite3.connect(DB_PATH)

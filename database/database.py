@@ -4,17 +4,10 @@ from config import (
     LOG_FILE, LOG_FORMAT,
     PRAGMA_JOURNAL_MODE, PRAGMA_SYNCHRONOUS, PRAGMA_CACHE_SIZE, DATABASE_NAME
 )
+from utils.logger import setup_logger
 
 # Configurar logging
-logging.basicConfig(
-    level=logging.INFO,
-    format=LOG_FORMAT,
-    handlers=[
-        logging.FileHandler(LOG_FILE),
-        logging.StreamHandler()
-    ]
-)
-logger = logging.getLogger(__name__)
+logger = setup_logger(__name__, LOG_FILE)
 
 class DatabaseHandler:
     """Clase base para manejar conexiones a la base de datos SQLite"""

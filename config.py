@@ -1,14 +1,16 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
 
 # Rutas
+BASE_DIR = Path(__file__).parent
 DATABASE_NAME = 'tmdb_movies.db'
-DB_PATH = os.path.join(os.path.dirname(__file__), 'database', DATABASE_NAME)
+DB_PATH = BASE_DIR / 'database' / DATABASE_NAME
 EXPORTS_LANDING_DIRNAME = 'exports_landing'
-EXPORTS_PATH = os.path.join(os.path.dirname(__file__), EXPORTS_LANDING_DIRNAME)
-REPORTS_PATH = os.path.join(os.path.dirname(__file__), 'reports')
+EXPORTS_PATH = BASE_DIR / EXPORTS_LANDING_DIRNAME
+REPORTS_PATH = BASE_DIR / 'reports'
 
 # API Configuration
 API_KEY = os.getenv("TOKEN")
@@ -20,7 +22,7 @@ RATE_LIMIT = 0.25  # 4 requests por segundo (límite de TMDB)
 BATCH_SIZE = 50    # Tamaño del lote para commits
 
 # Logging
-LOG_FILE = 'tmdb_processor.log'
+LOG_FILE = BASE_DIR / 'tmdb_processor.log'
 LOG_LEVEL = 'INFO'
 LOG_FORMAT = '%(asctime)s - %(levelname)s - %(message)s'
 

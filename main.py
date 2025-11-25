@@ -7,7 +7,7 @@ from load.load_tmdb import Loader
 from dotenv import load_dotenv
 from config import DB_PATH, EXPORTS_PATH, RATE_LIMIT, BATCH_SIZE, API_KEY,LOG_FILE, TABLE_GENRES_KPIS
 import calidad
-
+from utils.logger import setup_logger
 
 def run_ingestion():
     ingestador = TMDBSQLiteProcessor(API_KEY, DB_PATH, EXPORTS_PATH)
@@ -30,9 +30,6 @@ def ETL_process():
         run_ingestion()
         run_enrichment()
         run_transformation()
-
-
-    
 
 if __name__ == "__main__":
     load_dotenv()
@@ -58,17 +55,8 @@ if __name__ == "__main__":
                        help='Ejecuta todo el proceso ETL')
     args = parser.parse_args()
 
-    
     # Configurar logging
-    logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(levelname)s - %(message)s',
-        handlers=[
-            logging.FileHandler(LOG_FILE),
-            logging.StreamHandler()
-        ]
-    )
-    logger = logging.getLogger(__name__)
+    logger = setup_logger(__name__, LOG_FILE)
 
     if not any([args.ingest, args.transform,args.load, args.all]):
         args.all = True
